@@ -1,0 +1,5 @@
+{% extends "errors/base_error.html" %}
+{% block title %}Temporarily unavailable{% endblock %}
+{% block code %}503{% endblock %}
+{% block heading %}Temporarily unavailable{% endblock %}
+{% block message %}{% firstof message "The service is temporarily unavailable. Please try again in a moment." %}{% endblock %}

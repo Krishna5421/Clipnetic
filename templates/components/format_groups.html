@@ -1,0 +1,12 @@
+<ul class="format-grid" role="list">
+  {% for group in format_groups %}
+  <li class="format-card">
+    <span class="format-dot format-dot--{{ group.tone }}" aria-hidden="true"></span>
+    <h3 class="format-name">{{ group.name }}</h3>
+    <p class="format-note">{{ group.note }}</p>
+    <p class="format-exts">
+      {% for ext in group.extensions %}<span class="chip">{{ ext }}</span>{% endfor %}
+    </p>
+  </li>
+  {% endfor %}
+</ul>

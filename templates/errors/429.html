@@ -1,0 +1,5 @@
+{% extends "errors/base_error.html" %}
+{% block title %}Too many requests{% endblock %}
+{% block code %}429{% endblock %}
+{% block heading %}Please slow down{% endblock %}
+{% block message %}Too many requests were sent in a short time. Wait a moment and try again.{% endblock %}

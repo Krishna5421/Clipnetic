@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Page not found{% endblock %} — Clipnetic</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#101412">
+  <script src="{% static 'js/theme-init.js' %}"></script>
+  <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="error-page">
+  <main class="error-card" id="main">
+    <a class="brand error-brand" href="/" aria-label="Clipnetic home">
+      {% include "components/logo_mark.html" %}
+      <span class="brand-word">Clipnetic</span>
+    </a>
+    <p class="error-code">{% block code %}404{% endblock %}</p>
+    <h1>{% block heading %}Page not found{% endblock %}</h1>
+    <p class="error-text">{% block message %}The page you are looking for does not exist or has moved.{% endblock %}</p>
+    <div class="button-row center">
+      <a class="btn btn-primary" href="/">Go Home</a>
+      <a class="btn btn-secondary" href="/access/">Access Shared Content</a>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{% load clipnetic %}
+<div class="table-wrap">
+  <table class="limits-table">
+    <caption class="sr-only">Clipnetic Quick Share limits for guests and signed-in users</caption>
+    <thead>
+      <tr>
+        <th scope="col">Limit</th>
+        <th scope="col">Guest</th>
+        <th scope="col">Signed in</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Combined share size</th>
+        <td>{{ guest_limits.max_total_bytes|cn_filesize }}</td>
+        <td>{{ member_limits.max_total_bytes|cn_filesize }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Maximum individual file</th>
+        <td>{{ guest_limits.max_file_bytes|cn_filesize }}</td>
+        <td>{{ member_limits.max_file_bytes|cn_filesize }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Maximum files per share</th>
+        <td>{{ guest_limits.max_files }}</td>
+        <td>{{ member_limits.max_files }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Text item</th>
+        <td>{{ guest_limits.max_text_bytes|cn_filesize }}</td>
+        <td>{{ member_limits.max_text_bytes|cn_filesize }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Code item</th>
+        <td>{{ guest_limits.max_code_bytes|cn_filesize }}</td>
+        <td>{{ member_limits.max_code_bytes|cn_filesize }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Default expiry</th>
+        <td>1 hour</td>
+        <td>1 hour</td>
+      </tr>
+      <tr>
+        <th scope="row">Maximum expiry</th>
+        <td>24 hours</td>
+        <td>48 hours</td>
+      </tr>
+    </tbody>
+  </table>
+</div>

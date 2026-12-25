@@ -1,0 +1,21 @@
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="{% url 'landing' %}" aria-label="Clipnetic home">
+        {% include "components/logo_mark.html" %}
+        <span class="brand-word">Clipnetic</span>
+      </a>
+      <p class="footer-tagline">Copy. Connect. Share.</p>
+      <p class="footer-note">An online clipboard for text, code, images and files across your devices.</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer navigation">
+      <a href="{% url 'send' %}">Quick Share</a>
+      <a href="{% url 'access' %}">Access Shared Content</a>
+      <a href="{% url 'about' %}">About</a>
+      <a href="{% url 'about' %}#privacy">Privacy</a>
+    </nav>
+  </div>
+  <div class="container footer-bottom">
+    <p>&copy; {% now "Y" %} Clipnetic. Secure content sharing, built for privacy.</p>
+  </div>
+</footer>
