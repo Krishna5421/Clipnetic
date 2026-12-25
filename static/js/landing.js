@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  // A stale copy of this script can finish loading after the page has changed.
+  if (!document.querySelector("[data-orbit-stage]") && !document.querySelector("[data-reveal]")) return;
+
   var C = window.Clipnetic || {};
   var html = document.documentElement;
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -75,6 +78,13 @@
         setHover(stage.getAttribute("data-selected") || "");
       });
     });
+
+    if (C.onLeave) {
+      C.onLeave(function () {
+        window.clearTimeout(hoverTimer);
+        hoverTimer = 0;
+      });
+    }
 
     // Move the four cards clockwise around the fixed hub: one revolution
     // every 30 seconds. Each card keeps its own upright transform; only the
