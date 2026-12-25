@@ -12,6 +12,29 @@
   var content = root.querySelector("[data-manage-content]");
   var base = "/api/manage/" + encodeURIComponent(token) + "/";
 
+  var active = true;
+  var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+
+  function isLive() {
+    return active && document.body.contains(root);
+  }
+
+  function requestOptions(extra) {
+    var options = Object.assign({}, extra || {});
+    if (controller) options.signal = controller.signal;
+    return options;
+  }
+
+  if (C.onLeave) {
+    C.onLeave(function () {
+      active = false;
+      if (controller) {
+        try { controller.abort(); } catch (err) { /* ignore */ }
+        controller = null;
+      }
+    });
+  }
+
   var TYPE_LABELS = { text: "Text", code: "Code", image: "Image", file: "File" };
 
   function statusLabel(value) {
@@ -20,6 +43,7 @@
   }
 
   function showError(err) {
+    if (!isLive()) return;
     if (loading) loading.hidden = true;
     content.hidden = true;
     errorText.textContent = C.errorMessage(err);
@@ -31,6 +55,7 @@
   }
 
   function renderDeleted() {
+    if (!isLive()) return;
     content.replaceChildren();
     content.hidden = false;
     content.appendChild(
@@ -49,6 +74,7 @@
   }
 
   function render(info) {
+    if (!isLive()) return;
     if (loading) loading.hidden = true;
     errorPanel.hidden = true;
     content.hidden = false;
@@ -148,8 +174,9 @@
       setBusy(true);
       errorLine.hidden = true;
       action().then(
-        function () { setBusy(false); },
+        function () { if (isLive()) setBusy(false); },
         function (err) {
+          if (!isLive() || (err && err.code === "cancelled")) return;
           setBusy(false);
           errorLine.textContent = C.errorMessage(err);
           errorLine.hidden = false;
@@ -164,7 +191,8 @@
           "Revoke this share? The access code and sharing link stop working immediately, and stored files are deleted.",
           "Yes, Revoke Share",
           function () {
-            return C.api(base + "revoke/", { method: "POST" }).then(function () {
+            return C.api(base + "revoke/", requestOptions({ method: "POST" })).then(function () {
+              if (!isLive()) return;
               return load();
             });
           }
@@ -180,7 +208,8 @@
         "Delete this share permanently? Its code, link and stored files are removed. This cannot be undone.",
         "Yes, Delete Share",
         function () {
-          return C.api(base, { method: "DELETE" }).then(function (result) {
+          return C.api(base, requestOptions({ method: "DELETE" })).then(function (result) {
+            if (!isLive()) return;
             if (result && result.deleted) {
               renderDeleted();
               return;
@@ -204,9 +233,9 @@
 
   function load(preserveNotice) {
     keepNotice = !!preserveNotice;
-    return C.api(base).then(
+    return C.api(base, requestOptions()).then(
       function (info) {
-        if (!document.body.contains(root)) return;
+        if (!isLive()) return;
         render(info);
         if (keepNotice) {
           var notice = content.querySelector(".form-notice");
@@ -217,7 +246,7 @@
         }
       },
       function (err) {
-        if (!document.body.contains(root)) return;
+        if (!isLive() || (err && err.code === "cancelled")) return;
         if (keepNotice) {
           var existing = content.querySelector(".form-notice");
           if (existing) return;

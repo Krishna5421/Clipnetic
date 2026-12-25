@@ -266,6 +266,8 @@
   }
 
   function render(container, payload) {
+    // Never render into (or start a timer for) a page that has been left.
+    if (!container || !container.isConnected) return;
     var share = payload.share || {};
     var items = payload.items || [];
     clearCountdown();

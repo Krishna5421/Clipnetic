@@ -14,6 +14,22 @@
 
   var mode = 4;
   var busy = false;
+  var active = true;
+  var controller = null;
+
+  function isLive() {
+    return active && document.body.contains(form);
+  }
+
+  if (C.onLeave) {
+    C.onLeave(function () {
+      active = false;
+      if (controller) {
+        try { controller.abort(); } catch (err) { /* ignore */ }
+        controller = null;
+      }
+    });
+  }
 
   function activeBoxes() {
     return boxes.slice(0, mode);
@@ -239,7 +255,7 @@
   // ------------------------------------------------------------------
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !isLive()) return;
     var code = currentCode();
     if (code.length !== mode || !/^\d+$/.test(code)) {
       setError(mode === 4 ? "Enter all 4 digits of the access code." : "Enter all 6 digits of the access code.");
@@ -258,8 +274,14 @@
     toggles.forEach(function (radio) { radio.disabled = true; });
     setError("");
 
-    C.api("/api/retrieve/", { method: "POST", json: { code: code } })
+    controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    C.api("/api/retrieve/", {
+      method: "POST",
+      json: { code: code },
+      signal: controller ? controller.signal : undefined
+    })
       .then(function (payload) {
+        if (!isLive()) return;
         resultEl.hidden = true;
         resultEl.replaceChildren();
         window.ClipneticView.render(resultEl, payload);
@@ -268,11 +290,14 @@
         }
       })
       .catch(function (err) {
+        if (!isLive() || (err && err.code === "cancelled")) return;
         resultEl.hidden = true;
         resultEl.replaceChildren();
         setError(C.errorMessage(err));
       })
       .then(function () {
+        controller = null;
+        if (!isLive()) return;
         busy = false;
         submit.classList.remove("is-busy");
         submit.removeAttribute("aria-busy");
