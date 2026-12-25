@@ -1,0 +1,90 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% load clipnetic %}
+{% block title %}Your Account — Clipnetic{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container">
+    <p class="eyebrow">Account</p>
+    <h1>Your Account</h1>
+    <p class="lede">Signed in with Google. Your account gets larger share limits: {{ member_limits.max_total_bytes|cn_filesize }} per share, {{ member_limits.max_files }} files, up to 48 hours.</p>
+  </div>
+</section>
+
+<section class="section section-tight">
+  <div class="container account-layout">
+    <div class="panel account-profile">
+      <h2 class="panel-title">Profile</h2>
+      <dl class="detail-list">
+        <div><dt>Name</dt><dd>{{ user.get_full_name|default:user.first_name|default:"—" }}</dd></div>
+        <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
+        <div><dt>Sign-in method</dt><dd>Google</dd></div>
+        <div><dt>Session</dt><dd>Ends automatically after 7 days, or when you sign out.</dd></div>
+      </dl>
+      <div class="button-row">
+        <a class="btn btn-primary" href="{% url 'send' %}">Start a Share</a>
+        <form method="post" action="{% url 'account_logout' %}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary">Sign Out</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="panel" id="shares">
+      <div class="panel-head">
+        <h2 class="panel-title">Your recent shares</h2>
+        <span class="muted">Latest 20</span>
+      </div>
+      {% if account_shares %}
+      <ul class="account-share-list" data-account-shares>
+        {% for share in account_shares %}
+        <li class="account-share" data-share-row="{{ share.id }}">
+          <div class="account-share-main">
+            <p class="account-share-line">
+              <span class="pill pill-status pill-status--{{ share.status }}" data-share-status>{{ share.status|capfirst }}</span>
+              <span class="muted">{{ share.item_count }} item{{ share.item_count|pluralize }} · {{ share.total_size|cn_filesize }}</span>
+            </p>
+            <p class="muted account-share-time">
+              {% if share.status == "active" %}Expires <span data-local-time="{{ share.expires_at }}">soon</span>
+              {% elif share.expires_at %}Ended <span data-local-time="{{ share.expires_at }}"></span>
+              {% else %}Created <span data-local-time="{{ share.created_at }}"></span>{% endif %}
+            </p>
+          </div>
+          {% if share.can_revoke %}
+          <button type="button" class="btn btn-ghost btn-sm" data-revoke-share="{{ share.id }}">Revoke</button>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="form-error" data-account-error role="alert" hidden></p>
+      {% else %}
+      <div class="empty-state">
+        <p class="empty-title">No shares yet</p>
+        <p class="muted">Shares you create while signed in will appear here until they expire or are removed.</p>
+        <a class="btn btn-primary" href="{% url 'send' %}">Create Your First Share</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="panel danger-zone" id="delete-account">
+      <h2 class="panel-title">Delete account</h2>
+      <p class="muted">This permanently deletes your Clipnetic account, revokes every share you own and deletes the stored files. Your Google account is not affected.</p>
+      <div class="button-row" data-delete-start>
+        <button type="button" class="btn btn-danger" data-delete-account>Delete My Account</button>
+      </div>
+      <div class="confirm-box" data-delete-confirm hidden>
+        <p><strong>Are you sure?</strong> This action cannot be undone.</p>
+        <div class="button-row">
+          <button type="button" class="btn btn-danger" data-confirm-delete>Yes, Delete Everything</button>
+          <button type="button" class="btn btn-secondary" data-cancel-delete>Cancel</button>
+        </div>
+      </div>
+      <p class="form-error" data-delete-error role="alert" hidden></p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/account.js' %}" defer></script>
+{% endblock %}

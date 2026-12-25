@@ -1,0 +1,56 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% block title %}Access Shared Content — Clipnetic{% endblock %}
+{% block description %}Enter a 4-digit or 6-digit Clipnetic access code to view shared files, images, text and code.{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container">
+    <p class="eyebrow">Receiver</p>
+    <h1>ACCESS SHARED CONTENT</h1>
+    <p class="lede">Enter the 4-digit or 6-digit access code provided by the sender to view the shared content.</p>
+  </div>
+</section>
+
+<section class="section section-tight">
+  <div class="container narrow">
+    <form class="panel access-form" data-access-form data-code-length="4" novalidate>
+      <fieldset class="code-length-field">
+        <legend class="field-label">Access code length</legend>
+        <div class="code-length-toggle">
+          <span class="code-length-thumb" aria-hidden="true"></span>
+          <label class="segment-option">
+            <input type="radio" name="code_length" value="4" checked data-code-length>
+            <span class="segment-label">4 Digits</span>
+          </label>
+          <label class="segment-option">
+            <input type="radio" name="code_length" value="6" data-code-length>
+            <span class="segment-label">6 Digits</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <p class="field-label" id="access-code-label">Access code</p>
+      <div class="code-boxes" data-code-boxes role="group" aria-labelledby="access-code-label">
+        <input class="code-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" spellcheck="false" autocapitalize="off" aria-label="Digit 1 of 4" aria-describedby="access-error" data-code-box data-index="0">
+        <input class="code-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Digit 2 of 4" aria-describedby="access-error" data-code-box data-index="1">
+        <input class="code-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Digit 3 of 4" aria-describedby="access-error" data-code-box data-index="2">
+        <input class="code-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Digit 4 of 4" aria-describedby="access-error" data-code-box data-index="3">
+        <input class="code-box code-box--extra" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Digit 5 of 6" aria-describedby="access-error" tabindex="-1" aria-hidden="true" data-code-box data-index="4">
+        <input class="code-box code-box--extra" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Digit 6 of 6" aria-describedby="access-error" tabindex="-1" aria-hidden="true" data-code-box data-index="5">
+      </div>
+
+      <div class="access-actions">
+        <button type="submit" class="btn btn-primary btn-lg access-submit" data-access-submit disabled>Retrieve Content</button>
+      </div>
+      <p class="form-error" id="access-error" role="alert" data-access-error hidden></p>
+      <p class="muted access-help">Don't have an access code? Request it from the person who shared the content.</p>
+    </form>
+
+    <div class="access-result" data-access-result hidden aria-live="polite"></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/share-view.js' %}" defer></script>
+<script src="{% static 'js/access.js' %}" defer></script>
+{% endblock %}

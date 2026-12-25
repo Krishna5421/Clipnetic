@@ -1,0 +1,250 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% load clipnetic %}
+{% block title %}Clipnetic — Copy. Connect. Share.{% endblock %}
+{% block body_class %}page-landing{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">COPY. CONNECT. SHARE.</p>
+      <h1 class="hero-title">YOUR CONTENT.<br> CONNECTED EVERYWHERE.</h1>
+      <p class="hero-text">Share text, code, images and files between your devices. Generate a secure sharing code or link, access your content from anywhere and keep your digital resources within reach.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="{% url 'send' %}">SEND CONTENT</a>
+        <a class="btn btn-secondary btn-lg" href="{% url 'access' %}">ACCESS SHARED CONTENT</a>
+      </div>
+      <ul class="hero-points" role="list">
+        <li>No account required</li>
+        <li>4/6-digit sharing codes</li>
+        <li>Sharing links and QR codes</li>
+      </ul>
+    </div>
+    <div class="hero-visual">
+      <div class="orbit-stage" data-orbit-stage data-hover="" data-selected="" role="group" aria-label="Clipnetic sharing orbit. Choose a content card to highlight its connection to Clipnetic.">
+        <svg class="orbit-links" viewBox="0 0 480 480" aria-hidden="true" focusable="false">
+          <path class="orbit-track" d="M240.0 68.0L273.0 69.1L295.9 72.5L315.5 78.2L332.7 86.0L347.9 96.1L361.0 108.3L372.2 122.6L381.5 139.1L388.7 157.8L393.8 179.2L397.0 204.1L398.0 240.0L397.0 275.9L393.8 300.8L388.7 322.2L381.5 340.9L372.2 357.4L361.0 371.7L347.9 383.9L332.7 394.0L315.5 401.8L295.9 407.5L273.0 410.9L240.0 412.0L207.0 410.9L184.1 407.5L164.5 401.8L147.3 394.0L132.1 383.9L119.0 371.7L107.8 357.4L98.5 340.9L91.3 322.2L86.2 300.8L83.0 275.9L82.0 240.0L83.0 204.1L86.2 179.2L91.3 157.8L98.5 139.1L107.8 122.6L119.0 108.3L132.1 96.1L147.3 86.0L164.5 78.2L184.1 72.5L207.0 69.1Z"/>
+          <path class="orbit-link orbit-link--images" d="M188 202 C162 178 134 144 106 112"/>
+          <path class="orbit-link orbit-link--text" d="M292 202 C320 180 350 146 378 114"/>
+          <path class="orbit-link orbit-link--code" d="M294 278 C322 302 350 338 376 368"/>
+          <path class="orbit-link orbit-link--files" d="M186 278 C160 302 132 338 108 368"/>
+        </svg>
+
+        <div class="orbit-hub">
+          <span class="orbit-hub-halo" aria-hidden="true"></span>
+          <span class="orbit-hub-ring" aria-hidden="true"></span>
+          <span class="orbit-hub-mark">{% include "components/logo_mark.html" %}</span>
+          <span class="orbit-hub-name">Clipnetic</span>
+        </div>
+
+        <div class="orbit-slot orbit-slot--images" data-orbit-slot>
+          <button type="button" class="orbit-card orbit-card--images" data-orbit-card="images" aria-pressed="false">
+            <span class="orbit-card-preview" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 16.5 4.5-4 3.2 2.8 3-2.6L20 17"/></svg>
+            </span>
+            <span class="orbit-card-label">Images</span>
+            <span class="orbit-card-meta">JPG · PNG · WEBP · GIF</span>
+          </button>
+        </div>
+
+        <div class="orbit-slot orbit-slot--text" data-orbit-slot>
+          <button type="button" class="orbit-card orbit-card--text" data-orbit-card="text" aria-pressed="false">
+            <span class="orbit-card-preview" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14"/><path d="M5 12h10"/><path d="M5 17h7"/></svg>
+            </span>
+            <span class="orbit-card-label">Text</span>
+            <span class="orbit-card-meta">Notes and pasted text</span>
+          </button>
+        </div>
+
+        <div class="orbit-slot orbit-slot--code" data-orbit-slot>
+          <button type="button" class="orbit-card orbit-card--code" data-orbit-card="code" aria-pressed="false">
+            <span class="orbit-card-preview" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg>
+            </span>
+            <span class="orbit-card-label">Code</span>
+            <span class="orbit-card-meta">Snippets and code files</span>
+          </button>
+        </div>
+
+        <div class="orbit-slot orbit-slot--files" data-orbit-slot>
+          <button type="button" class="orbit-card orbit-card--files" data-orbit-card="files" aria-pressed="false">
+            <span class="orbit-card-preview" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7.5A2.5 2.5 0 0 0 5 6v12a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 18V8.5z"/><path d="M14 3.5v5h5"/><path d="M8.5 13h7"/><path d="M8.5 16.5h4.5"/></svg>
+            </span>
+            <span class="orbit-card-label">Files</span>
+            <span class="orbit-card-meta">Docs, media and archives</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="start-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Quick Share</p>
+      <h2 id="start-title" class="section-title">One share. Any content. Any device.</h2>
+      <p class="section-lede">Send a single item or mix files, images, text and code in the same share. Each share gets its own private access code.</p>
+    </div>
+    <div class="action-grid" data-reveal-group>
+      <a class="action-card" href="{% url 'send' %}" data-reveal>
+        <span class="action-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        </span>
+        <h3 class="action-title">Send Content</h3>
+        <p class="action-text">Share files, images, text and code with a secure access code.</p>
+        <span class="btn btn-primary">Start Sharing</span>
+      </a>
+      <a class="action-card" href="{% url 'access' %}" data-reveal>
+        <span class="action-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </span>
+        <h3 class="action-title">Access Shared Content</h3>
+        <p class="action-text">Retrieve shared content using an access code or private sharing link.</p>
+        <span class="btn btn-secondary">Access Content</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="how-it-works" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">How Quick Share works</p>
+      <h2 id="how-title" class="section-title">From your screen to theirs in four steps.</h2>
+    </div>
+    <ol class="steps-grid" role="list" data-reveal-group>
+      <li class="step-card" data-reveal>
+        <span class="step-number" aria-hidden="true">1</span>
+        <h3 class="step-title">Add your content</h3>
+        <p class="step-text">Drop in files, pick images, paste text or paste code. Mix as many types as you need in one share.</p>
+      </li>
+      <li class="step-card" data-reveal>
+        <span class="step-number" aria-hidden="true">2</span>
+        <h3 class="step-title">Choose code and expiry</h3>
+        <p class="step-text">Pick a 4-digit or 6-digit code and decide how long the share stays available.</p>
+      </li>
+      <li class="step-card" data-reveal>
+        <span class="step-number" aria-hidden="true">3</span>
+        <h3 class="step-title">Upload and save</h3>
+        <p class="step-text">Files upload straight from your browser to private storage with real progress. The expiry timer starts only when the share is complete.</p>
+      </li>
+      <li class="step-card" data-reveal>
+        <span class="step-number" aria-hidden="true">4</span>
+        <h3 class="step-title">Share the code or link</h3>
+        <p class="step-text">Send the numeric access code, share the optional private link, or show its QR code.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="content-types" aria-labelledby="formats-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Supported content types</p>
+      <h2 id="formats-title" class="section-title">Built for everyday files and working material.</h2>
+      <p class="section-lede">Supported formats are checked on the server by extension, MIME type and file signature. Executable files are always rejected.</p>
+    </div>
+    <div data-reveal>
+      {% include "components/format_groups.html" %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="code-sharing" aria-labelledby="code-title">
+  <div class="container">
+    <div class="feature-grid">
+      <div class="feature-copy" data-reveal>
+        <p class="eyebrow">Code and file sharing</p>
+        <h2 id="code-title" class="section-title">Code arrives exactly as you wrote it.</h2>
+        <p class="feature-text">Spaces, tabs, indentation, blank lines, line endings and special characters are kept exactly as submitted. Pasted code is stored without any change and shown in a plain-text viewer.</p>
+        <p class="feature-text">Uploaded code files keep their original bytes. Clipnetic never executes uploaded code, never renders HTML or scripts in the browser, and never applies syntax highlighting or automatic formatting.</p>
+        <div class="button-row">
+          <a class="btn btn-primary" href="{% url 'send' %}">Share code</a>
+          <a class="btn btn-ghost" href="{% url 'about' %}#supported-formats">See supported formats</a>
+        </div>
+      </div>
+      <div class="feature-visual" data-reveal>
+        <div class="code-demo" aria-hidden="true">
+          <div class="code-demo-bar"><span></span><span></span><span></span><em>plain text · no highlighting</em></div>
+          <pre class="code-content">def clip(share):
+    if share.is_active:
+        return "  spaces, tabs and blank lines stay intact  "
+    return None</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="cross-device" aria-labelledby="devices-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Cross-Device Access</p>
+      <h2 id="devices-title" class="section-title">Start on one device. Finish on another.</h2>
+      <p class="section-lede">Clipnetic runs in any modern browser. There is nothing to install and no app store account to create.</p>
+    </div>
+    <ul class="device-grid" role="list" data-reveal-group>
+      <li class="mini-card" data-reveal><h3>Phone and tablet</h3><p>Open the sharing link or enter the code. Images, PDFs, audio and video use the browser viewers on your device.</p></li>
+      <li class="mini-card" data-reveal><h3>Laptop and desktop</h3><p>Drag and drop files, paste code, copy a short code and download individual files or everything as a ZIP archive.</p></li>
+      <li class="mini-card" data-reveal><h3>Smart TV browsers</h3><p>Large touch targets, visible focus states and keyboard navigation make the interface usable with a remote.</p></li>
+    </ul>
+    <p class="section-note" data-reveal>Clipnetic opens content in the browser. It cannot launch external applications installed on your device, such as a code editor or office suite.</p>
+  </div>
+</section>
+
+<section class="section section-alt" id="privacy" aria-labelledby="privacy-title">
+  <div class="container">
+    <div class="feature-grid feature-grid--wide-copy">
+      <div class="feature-copy" data-reveal>
+        <p class="eyebrow">Privacy and Time-Limited Sharing</p>
+        <h2 id="privacy-title" class="section-title">Time-limited by design.</h2>
+        <p class="feature-text">Files live in a private storage bucket. The browser receives short-lived signed access only for the content you are allowed to open. Access codes and sharing tokens are stored only as keyed digests, never as plain text.</p>
+        <p class="feature-text">When a share expires, its code and link stop working immediately. Stored files are deleted, and deletion is confirmed before cleanup is marked complete. Expiry is checked on the server for every request.</p>
+        <p class="feature-text">Guests receive a private management link when a share is created. That link can revoke or delete the share at any time. Receivers never get management access.</p>
+        <a class="btn btn-secondary" href="{% url 'about' %}#privacy">Read the privacy details</a>
+      </div>
+      <div class="feature-copy" data-reveal>
+        <h3 class="sub-title">Share limits</h3>
+        {% include "components/limits_table.html" %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="why" aria-labelledby="why-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Why Clipnetic is useful</p>
+      <h2 id="why-title" class="section-title">Less friction between your devices.</h2>
+    </div>
+    <ul class="benefit-grid" role="list" data-reveal-group>
+      <li class="mini-card" data-reveal><h3>Online clipboard for sharing</h3><p>Guests can share right away. Sign in with Google only when you want larger limits and an account page.</p></li>
+      <li class="mini-card" data-reveal><h3>Mixed content, one share</h3><p>Put two images, a PDF, a Python file and a text note in the same share with one code and one expiry.</p></li>
+      <li class="mini-card" data-reveal><h3>Short numeric access codes</h3><p>Four-digit or six-digit codes are generated on the server with a cryptographically secure generator, keeping leading zeros.</p></li>
+      <li class="mini-card" data-reveal><h3>Links, QR codes and downloads</h3><p>Share a private link or its QR code. On the receiving side, open content in the browser or download it.</p></li>
+      <li class="mini-card" data-reveal><h3>Honest upload progress</h3><p>Upload progress comes from real upload events. There are no simulated timers or artificial animations.</p></li>
+      <li class="mini-card" data-reveal><h3>Server-side rules</h3><p>Every limit, expiry check and permission decision is enforced by the Django backend, not by browser JavaScript.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section section-cta">
+  <div class="container cta-card" data-reveal>
+    <div>
+      <p class="eyebrow">Ready when you are</p>
+      <h2 class="section-title">Share something in under a minute.</h2>
+      <p class="section-lede">Copy. Connect. Share.</p>
+    </div>
+    <div class="button-row">
+      <a class="btn btn-primary btn-lg" href="{% url 'send' %}">SEND CONTENT</a>
+      <a class="btn btn-secondary btn-lg" href="{% url 'access' %}">ACCESS SHARED CONTENT</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/landing.js' %}" defer></script>
+{% endblock %}

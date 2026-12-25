@@ -1,0 +1,39 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% block title %}Shared Content — Clipnetic{% endblock %}
+{% block description %}Content shared privately with Clipnetic.{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block referrer %}<meta name="referrer" content="no-referrer">{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container narrow">
+    <p class="eyebrow">Private sharing link</p>
+    <h1>SHARED CONTENT</h1>
+    <p class="lede">This content was shared with you through a private Clipnetic link. Only people with this link can open it until it expires.</p>
+  </div>
+</section>
+
+<section class="section section-tight">
+  <div class="container narrow">
+    <div id="link-root" data-token="{{ token }}">
+      <div class="panel loading-panel" data-link-loading role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Checking this sharing link…</p>
+      </div>
+      <div class="panel error-panel" data-link-error hidden role="alert">
+        <h2 class="panel-title">This link is not available</h2>
+        <p class="muted" data-link-error-text>This sharing link is invalid or has expired.</p>
+        <div class="button-row">
+          <a class="btn btn-primary" href="{% url 'access' %}">Enter an Access Code</a>
+          <a class="btn btn-secondary" href="{% url 'landing' %}">Go Home</a>
+        </div>
+      </div>
+      <div data-link-result hidden></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/share-view.js' %}" defer></script>
+<script src="{% static 'js/link.js' %}" defer></script>
+{% endblock %}

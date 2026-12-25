@@ -1,0 +1,195 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% load clipnetic %}
+{% block title %}Quick Share — Clipnetic{% endblock %}
+{% block description %}Create a temporary Clipnetic share with files, images, text and code. Choose a 4-digit or 6-digit access code and an expiry time.{% endblock %}
+{% block extra_head %}{% if supabase_origin %}<link rel="preconnect" href="{{ supabase_origin }}" crossorigin>{% endif %}{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container">
+    <p class="eyebrow">Quick Share</p>
+    <h1>Send Content</h1>
+    <p class="lede">Add files, images, text or code. Choose a code length and expiry, then share the access code or link.</p>
+    <p class="plan-note">
+      {% if is_member %}
+      Signed in: up to {{ limits.max_total_bytes|cn_filesize }} per share, {{ limits.max_files }} files, up to 48 hours.
+      {% else %}
+      Guest: up to {{ limits.max_total_bytes|cn_filesize }} per share, {{ limits.max_files }} files, up to 24 hours.
+      <a href="{% url 'account_login' %}?next={% url 'send' %}">Sign in with Google</a> for larger limits.
+      {% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="section section-tight">
+  <div class="container">
+    <div id="send-app"
+         data-max-total="{{ limits.max_total_bytes }}"
+         data-max-file="{{ limits.max_file_bytes }}"
+         data-max-files="{{ limits.max_files }}"
+         data-max-text="{{ limits.max_text_bytes }}"
+         data-max-code="{{ limits.max_code_bytes }}"
+         data-allowed-extensions="{{ allowed_extensions_csv }}"
+         data-max-total-label="{{ limits.max_total_bytes|cn_filesize }}"
+         data-max-file-label="{{ limits.max_file_bytes|cn_filesize }}"
+         data-max-text-label="{{ limits.max_text_bytes|cn_filesize }}"
+         data-max-code-label="{{ limits.max_code_bytes|cn_filesize }}">
+
+      <div class="send-layout" data-send-layout>
+        <div class="send-builder">
+          <div data-builder-view>
+            <div class="panel">
+              <div class="tabs" role="tablist" aria-label="Content type">
+                <button type="button" role="tab" id="tab-files" class="tab is-active" aria-selected="true" aria-controls="panel-files" data-tab="files">Files</button>
+                <button type="button" role="tab" id="tab-images" class="tab" aria-selected="false" aria-controls="panel-images" data-tab="images" tabindex="-1">Images</button>
+                <button type="button" role="tab" id="tab-text" class="tab" aria-selected="false" aria-controls="panel-text" data-tab="text" tabindex="-1">Text</button>
+                <button type="button" role="tab" id="tab-code" class="tab" aria-selected="false" aria-controls="panel-code" data-tab="code" tabindex="-1">Code</button>
+              </div>
+
+              <div class="tab-panel" id="panel-files" role="tabpanel" aria-labelledby="tab-files" data-panel="files">
+                <div class="dropzone" data-dropzone="files" tabindex="0" role="button" aria-label="Add files: drop files here or press Enter to browse">
+                  <svg class="dropzone-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+                  <p class="dropzone-title">Drop files here or <span class="dropzone-link">browse</span></p>
+                  <p class="dropzone-note">Up to {{ limits.max_files }} files, {{ limits.max_file_bytes|cn_filesize }} each. Documents, archives, audio, video, text and code. Executable files are rejected.</p>
+                </div>
+                <input type="file" class="sr-only" id="file-input" data-file-input="files" multiple tabindex="-1" aria-hidden="true">
+              </div>
+
+              <div class="tab-panel" id="panel-images" role="tabpanel" aria-labelledby="tab-images" data-panel="images" hidden>
+                <div class="dropzone" data-dropzone="images" tabindex="0" role="button" aria-label="Add images: drop images here or press Enter to browse">
+                  <svg class="dropzone-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.5-4 3 2.5 3-3 4.5 4.5"/></svg>
+                  <p class="dropzone-title">Drop images here or <span class="dropzone-link">browse</span></p>
+                  <p class="dropzone-note">JPG, JPEG, PNG, WEBP and GIF. Images open in the browser image viewer.</p>
+                </div>
+                <input type="file" class="sr-only" id="image-input" data-file-input="images" multiple accept="image/jpeg,image/png,image/webp,image/gif" tabindex="-1" aria-hidden="true">
+              </div>
+
+              <div class="tab-panel" id="panel-text" role="tabpanel" aria-labelledby="tab-text" data-panel="text" hidden>
+                <label class="field-label" for="text-input">Text note</label>
+                <textarea id="text-input" class="code-area code-area--text" rows="7" placeholder="Type or paste text here. It is stored exactly as entered." spellcheck="false" data-text-input="text"></textarea>
+                <div class="textarea-foot">
+                  <p class="counter" data-counter="text">0 B / {{ limits.max_text_bytes|cn_filesize }}</p>
+                  <button type="button" class="btn btn-secondary" data-add-text="text">Add Text</button>
+                </div>
+              </div>
+
+              <div class="tab-panel" id="panel-code" role="tabpanel" aria-labelledby="tab-code" data-panel="code" hidden>
+                <label class="field-label" for="code-input">Code snippet</label>
+                <textarea id="code-input" class="code-area" rows="9" placeholder="Paste code here. Spaces, tabs, line breaks and line endings are preserved exactly." spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" data-text-input="code"></textarea>
+                <div class="textarea-foot">
+                  <p class="counter" data-counter="code">0 B / {{ limits.max_code_bytes|cn_filesize }}</p>
+                  <button type="button" class="btn btn-secondary" data-add-text="code">Add Code</button>
+                </div>
+              </div>
+
+              <p class="form-error" data-error="builder" role="alert" hidden></p>
+              <p class="form-notice" data-notice hidden role="status"></p>
+            </div>
+
+            <div class="panel" data-staged-panel hidden>
+              <div class="panel-head">
+                <h2 class="panel-title">Content in this share</h2>
+                <span class="muted" data-staged-summary></span>
+              </div>
+              <ul class="staged-list" data-staged-list></ul>
+              <div class="usage">
+                <div class="usage-row"><span>Combined size</span><span data-usage-text>0 B</span></div>
+                <progress class="progress" data-usage-bar max="{{ limits.max_total_bytes }}" value="0">0%</progress>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel progress-panel" data-progress-panel hidden>
+            <h2 class="panel-title" data-progress-title>Uploading content</h2>
+            <p class="muted" data-progress-detail role="status" aria-live="polite">Preparing…</p>
+            <progress class="progress progress-lg" data-overall-progress max="100" value="0">0%</progress>
+            <p class="form-error" data-error="submit" role="alert" hidden></p>
+            <div class="button-row" data-progress-actions>
+              <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
+            </div>
+            <div class="button-row" data-error-actions hidden>
+              <button type="button" class="btn btn-primary" data-retry>Try Again</button>
+              <button type="button" class="btn btn-secondary" data-switch-six hidden>Use a 6-digit code</button>
+              <button type="button" class="btn btn-ghost" data-edit-back>Back to Edit</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="send-settings" aria-label="Share settings">
+          <div class="panel sticky-panel">
+            <fieldset class="field-group" data-settings-fieldset>
+              <legend>Access code length</legend>
+              <div class="choice-grid">
+                <label class="choice">
+                  <input type="radio" name="code_length" value="6" checked data-code-length>
+                  <span class="choice-body"><strong>6 digits</strong><small>Recommended</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="code_length" value="4" data-code-length>
+                  <span class="choice-body"><strong>4 digits</strong><small>Short and easy</small></span>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="field-group" data-settings-fieldset>
+              <legend><label for="expiry-select">Expires after</label></legend>
+              <div class="select-wrap">
+                <select id="expiry-select" name="expiry_seconds" data-expiry-select>
+                  {% for option in expiry_options %}
+                  <option value="{{ option.seconds }}"{% if option.seconds == limits.default_expiry %} selected{% endif %}>{{ option.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </fieldset>
+            <p class="summary-mini muted" data-mini-summary>Nothing added yet</p>
+            <button type="button" class="btn btn-primary btn-block btn-lg" data-submit disabled>Generate Access Code</button>
+            <p class="fine-print">The expiry timer starts when sharing finishes. After that, the code and link stop working and stored files are deleted.</p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel success-panel" data-success-panel hidden>
+        <p class="success-kicker">CONTENT SHARED SUCCESSFULLY</p>
+        <p class="sr-only" role="status" data-success-status>Share created successfully.</p>
+        <div class="code-display" data-result-code aria-label="Access code"></div>
+        <div class="center-row">
+          <button type="button" class="btn btn-primary" data-copy-code>Copy Code</button>
+        </div>
+        <hr class="divider">
+        <div data-link-section hidden>
+          <p class="result-label">SHARING LINK</p>
+          <p class="link-display" data-result-link></p>
+          <div class="center-row">
+            <button type="button" class="btn btn-secondary" data-copy-link>Copy Link</button>
+            <button type="button" class="btn btn-secondary" data-show-qr>QR Code</button>
+          </div>
+          <hr class="divider">
+        </div>
+        <dl class="result-meta">
+          <div><dt>Expires in</dt><dd data-result-expiry></dd></div>
+          <div><dt>Expires at</dt><dd data-result-expiry-exact></dd></div>
+        </dl>
+        <p class="fine-print center-text">Save the access code and link now. For privacy, the raw code is not stored and cannot be shown again.</p>
+        <div class="center-row">
+          <a class="btn btn-secondary" data-result-manage href="#" rel="noreferrer">Manage This Share</a>
+          <button type="button" class="btn btn-ghost" data-new-share>Create Another Share</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="modal" data-qr-modal hidden>
+  <div class="modal-backdrop" data-qr-close></div>
+  <div class="modal-card modal-card--narrow" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div class="modal-head">
+      <h2 class="modal-title" id="qr-title">Sharing link QR code</h2>
+      <button type="button" class="btn btn-ghost btn-sm" data-qr-close>Close</button>
+    </div>
+    <img class="qr-image" data-qr-image alt="QR code that opens the sharing link" width="240" height="240">
+    <p class="link-display center-text" data-qr-link></p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/send.js' %}" defer></script>
+{% endblock %}

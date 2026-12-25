@@ -1,0 +1,38 @@
+{% extends "layouts/base.html" %}
+{% load static %}
+{% block title %}Manage Share — Clipnetic{% endblock %}
+{% block description %}Manage a Clipnetic share.{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block referrer %}<meta name="referrer" content="no-referrer">{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container narrow">
+    <p class="eyebrow">Sender controls</p>
+    <h1>MANAGE SHARE</h1>
+    <p class="lede">Review this share, revoke its code and link, or delete it together with its stored files.</p>
+  </div>
+</section>
+
+<section class="section section-tight">
+  <div class="container narrow">
+    <div id="manage-root" data-token="{{ token }}">
+      <div class="panel loading-panel" data-manage-loading role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Loading share details…</p>
+      </div>
+      <div class="panel error-panel" data-manage-error hidden role="alert">
+        <h2 class="panel-title">This management link is not valid</h2>
+        <p class="muted" data-manage-error-text>This management link is invalid.</p>
+        <div class="button-row">
+          <a class="btn btn-primary" href="{% url 'landing' %}">Go Home</a>
+          <a class="btn btn-secondary" href="{% url 'send' %}">Create a Share</a>
+        </div>
+      </div>
+      <div data-manage-content hidden></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/manage.js' %}" defer></script>
+{% endblock %}

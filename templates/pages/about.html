@@ -1,0 +1,73 @@
+{% extends "layouts/base.html" %}
+{% load clipnetic %}
+{% block title %}About — Clipnetic{% endblock %}
+{% block description %}Learn how Clipnetic works as an online clipboard, what content it supports, and how time-limited sharing and privacy are handled.{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div class="container">
+    <p class="eyebrow">About Clipnetic</p>
+    <h1>Copy. Connect. Share.</h1>
+    <p class="lede">Clipnetic is an online clipboard and content-sharing platform for moving text, code, images and files between devices without installing anything.</p>
+  </div>
+</section>
+
+<section class="section section-tight" aria-labelledby="about-what">
+  <div class="container content-narrow">
+    <h2 id="about-what" class="section-title">What Clipnetic does</h2>
+    <p class="feature-text">Quick Share creates one time-limited share that can hold files, images, pasted text and pasted code together. The sender chooses a 4-digit or 6-digit access code and an expiry time. The receiver enters the code, or opens the optional private sharing link, and gets the content in the browser.</p>
+    <p class="feature-text">The application is built with Django, Django REST Framework and Django Authentication on the server. Supabase provides PostgreSQL for records and private Supabase Storage for files. Google Sign-In uses django-allauth. Large files never pass through the web server: the browser uploads directly to private storage with a short-lived signed upload URL that is limited to one object.</p>
+  </div>
+</section>
+
+<section class="section section-alt" id="supported-formats" aria-labelledby="about-formats">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Supported content</p>
+      <h2 id="about-formats" class="section-title">Supported formats</h2>
+      <p class="section-lede">Extensions, MIME types and file signatures are validated on the server. Executable formats and unknown types are rejected.</p>
+    </div>
+    {% include "components/format_groups.html" %}
+  </div>
+</section>
+
+<section class="section" aria-labelledby="about-code">
+  <div class="container content-narrow">
+    <h2 id="about-code" class="section-title">Code and text are preserved exactly</h2>
+    <p class="feature-text">Pasted text and code are stored as the exact string received from the browser, up to 1 MB of UTF-8 bytes per item. Spaces, tabs, indentation, blank lines, CRLF or LF line endings, trailing spaces, Unicode and long lines are not changed. Uploaded code files keep their original bytes in storage.</p>
+    <p class="feature-text">Code is displayed in a plain-text viewer using monospace type. Clipnetic does not install syntax highlighting, does not reformat code and never executes uploaded HTML, JavaScript or other code. Uploaded code files are stored and served as plain text or as attachments, depending on the content type.</p>
+  </div>
+</section>
+
+<section class="section section-alt" id="privacy" aria-labelledby="about-privacy">
+  <div class="container">
+    <div class="feature-grid feature-grid--wide-copy">
+      <div class="feature-copy">
+        <p class="eyebrow">Privacy and Time-Limited Sharing</p>
+        <h2 id="about-privacy" class="section-title">How Clipnetic handles your content</h2>
+        <p class="feature-text">The storage bucket is private. Receivers get short-lived signed URLs only after a valid code or link is verified on the server, and those URLs are issued for one object at a time.</p>
+        <p class="feature-text">Numeric access codes, sharing-link tokens and management tokens are stored only as keyed HMAC digests. The raw code is shown once when a share is created and cannot be recovered from the database. Guests receive a separate management token that can revoke or delete their share; receivers never receive it.</p>
+        <p class="feature-text">Expiry is checked on the server for every retrieval and download request. When a share expires or is revoked, its code and link stop working at once. Stored files are then deleted from Supabase Storage. Cleanup is marked complete only after storage confirms the objects are gone; failed deletions are retried by a scheduled cleanup job.</p>
+        <p class="feature-text">Failed access-code attempts are rate limited with a temporary cooldown. Error messages for invalid, expired and revoked codes are identical, so an attacker cannot use them to discover whether a code exists.</p>
+      </div>
+      <div class="feature-copy">
+        <h3 class="sub-title">Quick Share limits</h3>
+        {% include "components/limits_table.html" %}
+        <h3 class="sub-title" id="expiry-options">Expiry options</h3>
+        <p class="feature-text">Guests can choose 5 minutes, 15 minutes, 30 minutes, 1 hour, 6 hours, 12 hours or 24 hours. Signed-in users also get 48 hours. The default for both is 1 hour.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="about-signin">
+  <div class="container content-narrow">
+    <h2 id="about-signin" class="section-title">Accounts and Google Sign-In</h2>
+    <p class="feature-text">An account is optional. Signing in with Google creates a normal Clipnetic account automatically and gives you larger limits. Google Sign-In never grants administrative access. Clipnetic does not offer email and password registration and does not send email.</p>
+    <p class="feature-text">Signed-in users can see their own shares and revoke them from the account page, or delete their account entirely. Account deletion removes the account, its shares and its stored files.</p>
+    <div class="button-row">
+      <a class="btn btn-primary" href="{% url 'send' %}">Start Sharing</a>
+      {% if not user.is_authenticated %}<a class="btn btn-secondary" href="{% url 'account_login' %}">Google Sign-In</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
