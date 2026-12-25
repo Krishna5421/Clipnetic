@@ -301,6 +301,10 @@
     var maxLabel = kind === "code" ? cfg.maxCodeLabel : cfg.maxTextLabel;
 
     function byteLength(value) {
+      if (!value) return 0;
+      // Fast path: every ASCII character is one UTF-8 byte. Avoids building
+      // a large Uint8Array on each keystroke for normal code and text.
+      if (!/[^\x00-\x7F]/.test(value)) return value.length;
       return new TextEncoder().encode(value).length;
     }
 
@@ -669,11 +673,19 @@
   wireTextAdder("code");
 
   // Stop the browser from navigating when files are dropped outside a dropzone.
+  function guardWindowDrop(event) {
+    if (!event.target.closest || !event.target.closest("[data-dropzone]")) event.preventDefault();
+  }
   ["dragover", "drop"].forEach(function (name) {
-    window.addEventListener(name, function (event) {
-      if (!event.target.closest || !event.target.closest("[data-dropzone]")) event.preventDefault();
-    });
+    window.addEventListener(name, guardWindowDrop);
   });
+  if (C.onLeave) {
+    C.onLeave(function () {
+      ["dragover", "drop"].forEach(function (name) {
+        window.removeEventListener(name, guardWindowDrop);
+      });
+    });
+  }
 
   qsa("[data-code-length]").forEach(function (radio) {
     radio.addEventListener("change", function () {
@@ -800,13 +812,14 @@
     });
   });
 
-  document.addEventListener("keydown", function (event) {
+  function onDocumentKeydown(event) {
     if (event.key === "Escape" && qrModal && !qrModal.hidden) {
       qrModal.hidden = true;
       qrModal.removeAttribute("data-open");
       if (showQrBtn && !showQrBtn.hidden) showQrBtn.focus();
     }
-  });
+  }
+  document.addEventListener("keydown", onDocumentKeydown);
 
   if (newShareBtn) {
     newShareBtn.addEventListener("click", function () {
@@ -842,12 +855,24 @@
     });
   }
 
-  window.addEventListener("beforeunload", function (event) {
+  function onBeforeUnload(event) {
     if (state.submitting) {
       event.preventDefault();
       event.returnValue = "";
     }
-  });
+  }
+  window.addEventListener("beforeunload", onBeforeUnload);
+  if (C.onLeave) {
+    C.onLeave(function () {
+      document.removeEventListener("keydown", onDocumentKeydown);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    });
+  }
+  if (C.onBeforeLeave) {
+    // Partial navigation falls back to a normal page load while uploading,
+    // so the existing leave warning and upload abort behavior stay intact.
+    C.onBeforeLeave(function () { return state.submitting; });
+  }
 
   renderStaged();
 })();

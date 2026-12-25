@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  var C = window.Clipnetic || {};
   var html = document.documentElement;
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var slowDevice = !!(window.matchMedia && window.matchMedia("(update: slow)").matches);
@@ -12,6 +13,12 @@
     if (orbitSync) orbitSync();
   }
   document.addEventListener("visibilitychange", onVisibility);
+  if (C.onLeave) {
+    C.onLeave(function () {
+      document.removeEventListener("visibilitychange", onVisibility);
+      html.classList.remove("is-page-hidden");
+    });
+  }
   onVisibility();
 
   // ------------------------------------------------------------------
@@ -254,6 +261,17 @@
         window.addEventListener("resize", relayout);
       }
 
+      function teardown() {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (orbitObserver) orbitObserver.disconnect();
+        if (resizeObserver) resizeObserver.disconnect();
+        window.removeEventListener("resize", relayout);
+      }
+      if (C.onLeave) C.onLeave(teardown);
+
       sync();
       return sync;
     })();
@@ -276,14 +294,15 @@
   });
 
   // Only hide content that starts below the fold, so nothing can flash and
-  // content stays visible if this script does not run.
+  // content stays visible if this script does not run. Read every rect first,
+  // then apply classes together to avoid repeated forced layouts.
+  var viewportLimit = window.innerHeight * 0.92;
   var pending = [];
   items.forEach(function (node) {
-    var rect = node.getBoundingClientRect();
-    if (rect.top > window.innerHeight * 0.92) {
-      node.classList.add("reveal-ready");
-      pending.push(node);
-    }
+    if (node.getBoundingClientRect().top > viewportLimit) pending.push(node);
+  });
+  pending.forEach(function (node) {
+    node.classList.add("reveal-ready");
   });
   if (!pending.length) return;
 
@@ -301,4 +320,7 @@
   pending.forEach(function (node) {
     observer.observe(node);
   });
+  if (C.onLeave) {
+    C.onLeave(function () { observer.disconnect(); });
+  }
 })();

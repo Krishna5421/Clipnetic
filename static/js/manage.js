@@ -206,6 +206,7 @@
     keepNotice = !!preserveNotice;
     return C.api(base).then(
       function (info) {
+        if (!document.body.contains(root)) return;
         render(info);
         if (keepNotice) {
           var notice = content.querySelector(".form-notice");
@@ -216,6 +217,7 @@
         }
       },
       function (err) {
+        if (!document.body.contains(root)) return;
         if (keepNotice) {
           var existing = content.querySelector(".form-notice");
           if (existing) return;

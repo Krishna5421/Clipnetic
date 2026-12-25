@@ -17,6 +17,18 @@
   var modalBody = null;
   var modalClose = null;
   var lastFocus = null;
+  var activeTimer = null;
+
+  function onModalKeydown(event) {
+    if (event.key === "Escape" && modal && !modal.hidden) closeViewer();
+  }
+
+  function clearCountdown() {
+    if (activeTimer) {
+      window.clearInterval(activeTimer);
+      activeTimer = null;
+    }
+  }
 
   function ensureModal() {
     if (modal) return;
@@ -34,9 +46,7 @@
 
     modalClose.addEventListener("click", closeViewer);
     backdrop.addEventListener("click", closeViewer);
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && modal && !modal.hidden) closeViewer();
-    });
+    document.addEventListener("keydown", onModalKeydown);
   }
 
   function openViewer(title, contentNode) {
@@ -216,6 +226,7 @@
       countdown.textContent = C.formatCountdown(share.remaining_seconds || 0);
       return;
     }
+    clearCountdown();
     var timer = null;
 
     function expire() {
@@ -223,6 +234,7 @@
         window.clearInterval(timer);
         timer = null;
       }
+      clearCountdown();
       root.classList.add("is-expired");
       countdown.textContent = "Expired";
       if (notice) notice.hidden = false;
@@ -249,12 +261,14 @@
     tick();
     if (timer === null && !root.classList.contains("is-expired")) {
       timer = window.setInterval(tick, 1000);
+      activeTimer = timer;
     }
   }
 
   function render(container, payload) {
     var share = payload.share || {};
     var items = payload.items || [];
+    clearCountdown();
     container.replaceChildren();
 
     var root = C.el("div", { class: "shared-result" });
@@ -309,6 +323,19 @@
     container.appendChild(root);
     container.hidden = false;
     startCountdown(root, share);
+  }
+
+  if (C.onLeave) {
+    C.onLeave(function () {
+      clearCountdown();
+      document.removeEventListener("keydown", onModalKeydown);
+      if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
+      modal = null;
+      modalTitle = null;
+      modalBody = null;
+      modalClose = null;
+      lastFocus = null;
+    });
   }
 
   window.ClipneticView = {

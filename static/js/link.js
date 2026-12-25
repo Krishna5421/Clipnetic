@@ -13,12 +13,14 @@
 
   C.api("/api/link/" + encodeURIComponent(token) + "/").then(
     function (payload) {
+      if (!document.body.contains(root)) return;
       if (loading) loading.hidden = true;
       if (errorPanel) errorPanel.hidden = true;
       result.replaceChildren();
       window.ClipneticView.render(result, payload);
     },
     function (err) {
+      if (!document.body.contains(root)) return;
       if (loading) loading.hidden = true;
       result.hidden = true;
       if (errorText) errorText.textContent = C.errorMessage(err);
