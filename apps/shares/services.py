@@ -823,30 +823,41 @@ def _retrieval_lock_seconds(entry, now) -> int:
 
 
 def _record_retrieval_failure(key: str, now) -> int:
-    with transaction.atomic():
-        entry = RateLimitEntry.objects.select_for_update().filter(key=key).first()
-        if entry is None:
-            RateLimitEntry.objects.create(
-                key=key, failures=1, window_started_at=now, locked_until=None
-            )
-            return 0
-        if entry.locked_until:
-            if entry.locked_until > now:
-                return max(1, int((entry.locked_until - now).total_seconds()))
-            # Cooldown finished: start a fresh window.
-            entry.locked_until = None
-            entry.failures = 0
-            entry.window_started_at = now
-        if now - entry.window_started_at > timedelta(seconds=settings.RATE_LIMIT_WINDOW):
-            entry.failures = 0
-            entry.window_started_at = now
-        entry.failures += 1
-        if entry.failures >= settings.RATE_LIMIT_MAX_FAILURES:
-            entry.locked_until = now + timedelta(seconds=settings.RATE_LIMIT_LOCK_SECONDS)
-        entry.save(update_fields=["failures", "window_started_at", "locked_until", "updated_at"])
-        if entry.locked_until and entry.locked_until > now:
-            return max(1, int((entry.locked_until - now).total_seconds()))
-        return 0
+    # Two simultaneous first failures can both try to create the row. The loser
+    # retries once against the row the winner created instead of failing with
+    # an IntegrityError.
+    for attempt in range(2):
+        try:
+            with transaction.atomic():
+                entry = RateLimitEntry.objects.select_for_update().filter(key=key).first()
+                if entry is None:
+                    RateLimitEntry.objects.create(
+                        key=key, failures=1, window_started_at=now, locked_until=None
+                    )
+                    return 0
+                if entry.locked_until:
+                    if entry.locked_until > now:
+                        return max(1, int((entry.locked_until - now).total_seconds()))
+                    # Cooldown finished: start a fresh window.
+                    entry.locked_until = None
+                    entry.failures = 0
+                    entry.window_started_at = now
+                if now - entry.window_started_at > timedelta(seconds=settings.RATE_LIMIT_WINDOW):
+                    entry.failures = 0
+                    entry.window_started_at = now
+                entry.failures += 1
+                if entry.failures >= settings.RATE_LIMIT_MAX_FAILURES:
+                    entry.locked_until = now + timedelta(seconds=settings.RATE_LIMIT_LOCK_SECONDS)
+                entry.save(
+                    update_fields=["failures", "window_started_at", "locked_until", "updated_at"]
+                )
+                if entry.locked_until and entry.locked_until > now:
+                    return max(1, int((entry.locked_until - now).total_seconds()))
+                return 0
+        except IntegrityError:
+            if attempt == 1:
+                raise
+    return 0
 
 
 def _reset_retrieval_failures(key: str) -> None:
@@ -1142,10 +1153,15 @@ def list_owned_shares(user) -> list[dict]:
     output = []
     for share in shares:
         if share.is_expired(now):
-            expire_share(share.pk)
-            share = Share.objects.filter(pk=share.pk).first()
-            if share is None:
-                continue
+            # Make the share unusable immediately. Storage deletion is left to
+            # the cleanup job so opening the account page never waits on the
+            # storage provider for every expired share.
+            invalidate_share(share.pk, Share.Status.EXPIRED, require_expired=True)
+            share.status = Share.Status.EXPIRED
+            share.code_digest = ""
+            share.link_token_digest = ""
+            share.draft_token_digest = ""
+            share.is_complete = False
         output.append(
             {
                 "id": str(share.id),
