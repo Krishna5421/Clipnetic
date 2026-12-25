@@ -377,9 +377,18 @@ class DatabaseConfigurationTests(SimpleTestCase):
         self.assertEqual(config["HOST"], "aws-0-eu-central-1.pooler.supabase.com")
         self.assertEqual(config["PORT"], "6543")
         self.assertTrue(config["DISABLE_SERVER_SIDE_CURSORS"])
+        # Bounded reuse per warm serverless instance, with health checks on reuse.
+        self.assertEqual(config["CONN_MAX_AGE"], 300)
+        self.assertTrue(config["CONN_HEALTH_CHECKS"])
+        self.assertEqual(config["OPTIONS"]["sslmode"], "require")
+
+    def test_connection_reuse_can_be_disabled(self):
+        with patch.dict(os.environ, {"DATABASE_CONN_MAX_AGE": "0"}):
+            config = database_config_from_url(
+                "postgresql://postgres:pw@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres"
+            )
         self.assertEqual(config["CONN_MAX_AGE"], 0)
         self.assertFalse(config["CONN_HEALTH_CHECKS"])
-        self.assertEqual(config["OPTIONS"]["sslmode"], "require")
 
     def test_direct_connection_keeps_server_side_cursors(self):
         config = database_config_from_url(

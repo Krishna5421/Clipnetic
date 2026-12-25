@@ -111,6 +111,7 @@ Endpoints that need Supabase (`/api/uploads/authorize/`, upload completion, cont
 | `DJANGO_ALLOWED_HOSTS` | Yes | Comma-separated host names |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Yes | Comma-separated `https://` origins |
 | `DATABASE_URL` | Yes | Supabase PostgreSQL URI (pooler, port 6543 recommended) |
+| `DATABASE_CONN_MAX_AGE` | No (default `300`) | Bounded connection reuse in seconds per warm process. Set to `0` to open a fresh connection per request. |
 | `SUPABASE_URL` | Yes | `https://<project>.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-side only; never sent to the browser. A legacy `service_role` JWT or a new `sb_secret_...` key |
 | `SUPABASE_STORAGE_BUCKET` | No (default `clipnetic-shares`) | Private storage bucket |
@@ -133,7 +134,7 @@ Local-only variables (never needed on Vercel):
 - The scheme must be `postgresql://` or `postgres://`; anything else is rejected.
 - Host and database name are required; the URL is trimmed, and `%40`-style escapes in the user name and password are decoded.
 - `sslmode` defaults to `require`, because Supabase rejects plain connections.
-- Port `6543`, a `pooler.supabase.com` host or `?pgbouncer=true` marks a transaction pooler connection: server-side cursors are disabled, `CONN_MAX_AGE` is `0` and health checks are off, which is correct for serverless and short-lived connections.
+- Port `6543`, a `pooler.supabase.com` host or `?pgbouncer=true` marks a transaction pooler connection: server-side cursors are disabled. Connections are reused for a bounded time (`CONN_MAX_AGE`, default 300 seconds, override with `DATABASE_CONN_MAX_AGE`) and health-checked before reuse, so a warm serverless instance skips a new TLS connection while stale sockets are closed. Set `DATABASE_CONN_MAX_AGE=0` to open a fresh connection for every request.
 - A direct connection (port `5432`) keeps server-side cursors enabled.
 
 Supabase keys: a legacy `service_role` key is a JWT (`eyJ...`) and is sent as both `apikey` and `Authorization: Bearer`. A new secret key (`sb_secret_...`) is an opaque string, not a JWT, so the storage client sends it only on `apikey`; Supabase rejects such keys on `Authorization: Bearer`. Both kinds work with this project, and neither kind belongs in the browser.
@@ -193,7 +194,7 @@ When Google is not configured, the login page says so and still offers guest Qui
 
 1. Push the repository to Git and import it in Vercel.
 2. Set the environment variables from the table above. Set `DJANGO_SETTINGS_MODULE=config.settings.production`.
-3. Keep the Python version at 3.14 (`.python-version`). Vercel detects Django through `manage.py` and `config/wsgi.py`; run `collectstatic` during the build (for example `python manage.py collectstatic --noinput`) and confirm the static files are served under `/static/`.
+3. Keep the Python version at 3.14 (`.python-version`). Vercel detects Django through `manage.py` and `config/wsgi.py`; run `collectstatic` during the build (for example `python manage.py collectstatic --noinput`) and confirm the static files are served under `/static/`. `vercel.json` pins the function region to `hnd1` (Tokyo, next to Supabase `ap-northeast-1`) and serves `/static/` with one-year immutable caching; templates add a content-hash `?v=` query to every static URL, so a deploy that changes an asset gets a new URL.
 4. Run `migrate` once against the Supabase database (see Supabase setup).
 5. Check `/health/` after the first deploy.
 6. **Cron:** `vercel.json` schedules `/api/cron/cleanup/` daily at `00:00 UTC`, which fits the Vercel Hobby plan. Vercel sends `Authorization: Bearer $CRON_SECRET` when `CRON_SECRET` is set in the project. On Pro you can shorten the schedule (for example `*/10 * * * *` or `0 * * * *`).
@@ -270,7 +271,7 @@ Management command: `python manage.py cleanup_expired`.
 .venv/Scripts/python.exe manage.py test tests
 ```
 
-Result at the time of writing: **129 tests, all passing** (about 6 seconds, no cleanup warnings). The test command switches to `config.settings.test` automatically (in-memory SQLite, test Google credentials, test cron secret). Storage is replaced by an in-memory fake (`tests/base.py`, patched at `apps.storage.client.get_storage`).
+Result at the time of writing: **137 tests, all passing** (about 3 seconds, no cleanup warnings). The test command switches to `config.settings.test` automatically (in-memory SQLite, test Google credentials, test cron secret). Storage is replaced by an in-memory fake (`tests/base.py`, patched at `apps.storage.client.get_storage`).
 
 Coverage:
 
@@ -278,7 +279,18 @@ Coverage:
 - `tests/test_api_flow.py` — full draft → text/code → authorize/upload/verify → finalize → retrieve → open/download/ZIP flow; code and content preservation (tabs, CRLF, trailing spaces, Unicode, HTML/script text); link retrieval; 4-digit exhaustion fallback to 6 digits; management revoke/delete; cleanup and retry when storage deletion fails; cron secret; upload session expiry; retrieval rate limit (10 failures → 15-minute lock, generic messages); member limits, account listing, share revoke and account deletion (including failure when storage is unavailable).
 - `tests/test_security.py` — PostgreSQL-only `DATABASE_URL` parsing, pooler detection, TLS default, local `.env` loader guards (Vercel, production and test settings), Supabase key header choice (`sb_secret_` on `apikey` only, legacy JWT on both); CSRF for anonymous API posts; draft token ownership; upload endpoint protection; management/retrieval token separation; rejection of executables, unknown types, MIME mismatches, wrong signatures, size mismatches and wrong stored content types; filename sanitization; quotas (file count, combined size, text/code size, empty content); guest 48-hour rejection; HTML/JS stored as `text/plain`; content URLs after expiry; ZIP preflight when an object is missing; production settings fail closed and require PostgreSQL (run in subprocesses).
 - `tests/test_pages.py` — restored landing hero label, heading, buttons, feature notes and copy wording (online clipboard, no "temporary storage" claim), interactive orbit cards and connection links, the two cards, required sections, limits table, access page heading/copy, default 4-digit toggle and six digit boxes, send page limits for guest and member, private pages (`noindex`, `no-store`, `no-referrer`), Google-only login page, account page, logout POST-only, custom 404, strict CSP, no inline scripts or styles, static assets exist, theme persistence, lamp structure and hint, drag-only lamp behavior (no click toggle, pointer capture, `touch-action: none`), keyboard hold-to-pull, landing animation hooks and scroll-reveal setup, `textContent` code viewer.
+- `tests/test_performance.py` — query budgets (management info loads items once, successful retrieval does not write without a rate-limit row, finalize does not load item content), versioned static asset URLs on pages and error pages, stable asset version hash, and Vercel region plus immutable static cache headers.
 - `tests/test_storage_cleanup.py` — Supabase Storage client delete/confirm/retry behavior against a local HTTP test server (quoted bucket name, empty delete responses, "not found" delete confirmed by `HEAD`, failed `HEAD`), cleanup path ownership guard (objects outside `shares/<share_id>/` are skipped), partial-failure reporting, `ABORTED` share retry without double work, and the `cleanup_expired` management command.
+
+## Performance optimizations
+
+- **Navigation:** internal page links (`/`, `/share/`, `/access/`, `/about/`, `/account/`, `/accounts/login/`) use a small fetch-based router in `common.js`: it swaps `#main`, title, messages and `aria-current`, updates history with `pushState`/`popstate`, preserves scroll/hash, aborts obsolete requests, and re-runs only that page's scripts. Sign-in state changes, non-HTML responses, redirects and errors fall back to a normal full page load. Account and login pages are never cached; public pages are kept in a per-tab memory cache for 15 seconds.
+- **Prefetch:** pointer hover (65 ms intent), touch start and keyboard focus prefetch eligible internal pages, capped at two parallel requests, skipped when the browser reports data saver or 2G. Responses marked `no-store` are never cached.
+- **Connections:** bounded PostgreSQL connection reuse with health checks (see `DATABASE_URL` parsing above), keeping Vercel functions in `hnd1` next to Supabase.
+- **Queries:** management info loads items once, finalize and owned-share lists load only needed columns, upload authorization combines two share-item aggregates into one, and successful retrieval skips a needless rate-limit delete.
+- **Downloads:** ZIP preflight checks stored objects in parallel instead of one storage round trip per file.
+- **Assets:** static URLs carry a content-hash `?v=` token, served with immutable caching; the CSP string is built once per process.
+- **Frontend:** landing scroll reveal reads all rects before writing classes; text byte counters use an ASCII fast path; orbit observers/rAF loops, share-view countdowns and modal listeners, and send-page window listeners are cleaned up on page leave.
 
 ## Verification status and limitations
 
@@ -289,7 +301,8 @@ Verified on this machine:
 - `manage.py check_db` connected to the live Supabase PostgreSQL database through the transaction pooler and reported `Database: postgresql`, `PostgreSQL 17.12` and a successful connection. The remote schema has no `django_migrations` table yet, so `manage.py migrate` has not been run against it.
 - Development settings raise `ImproperlyConfigured` when `DATABASE_URL` is absent (checked in a subprocess), and production settings use `django.db.backends.postgresql` on port 6543 with the required variables set.
 - Supabase Storage accepted the configured `sb_secret_...` key on the `apikey` header only: bucket listing, signed upload URL creation and signed download URL creation succeeded in a read-only probe. Deleting a missing object returned `StorageNotFound` as designed.
-- All 129 automated tests pass with no cleanup warnings.
+- All 137 automated tests pass with no cleanup warnings.
+- Browser performance verification (headless Chrome 1440×900, local server): landing → Quick Share → Access → About → Home navigates without a full document load (CSS, common and theme scripts stay loaded), updates title, URL, scroll and `aria-current`, and re-runs the destination page script once. Hover prefetch makes a follow-up click complete in about 3 ms with no network request. Back/forward, hash links, direct URLs, reload, guest `/account/` → login redirect, rapid repeated navigation and console-error checks pass. Each page's cleanup releases observers, rAF loops and timers when leaving.
 - `collectstatic --noinput` succeeds.
 - All JavaScript files pass `node --check`.
 - The development server starts on `127.0.0.1` and returns 200 for `/`, `/about/`, `/access/`, `/share/`, `/accounts/login/`, `/health/`, a private sharing link and a management page; unknown paths return the custom 404.
@@ -318,7 +331,7 @@ Known limitations and notes:
 - The 4-digit code space is 10,000 active codes. Uniqueness and the exhaustion check apply to active shares; old codes are released when a share expires or is revoked.
 - Rate limiting keys on the client IP (`X-Real-IP` / first `X-Forwarded-For` entry / remote address) and does not rate limit link-token requests (256-bit tokens are not guessable).
 - Placeholder/logo assets were not supplied, so the logo mark, favicon and wordmark in `static/icons/` were designed to match the Graphite + Emerald palette.
-- Git is not initialized in this workspace, so nothing was committed.
+- Changes from this pass are left uncommitted for review.
 
 ## Phase 1 final report
 
@@ -331,4 +344,4 @@ Known limitations and notes:
 7. **Supabase setup:** private bucket plus pooler `DATABASE_URL` and one-time `migrate`; service-role key stays server-side. Not tested against a live Supabase project.
 8. **Google Sign-In setup:** OAuth web client with local and production redirect URIs. Not tested against Google.
 9. **Vercel deployment:** `vercel.json` with the cleanup cron and function duration, production settings module and env validation. Not deployed from this machine.
-10. **Tests and remaining issues:** 129 automated tests pass; the unverified items above (live Supabase, Google Sign-In, Vercel, full Send success panel and real uploads in a browser) and the known limitations (daily Hobby cron, request-body edge case, IP-based throttling, custom logo assets, no git commit) remain open.
+10. **Tests and remaining issues:** 137 automated tests pass; the unverified items above (live Supabase, Google Sign-In, Vercel, full Send success panel and real uploads in a browser) and the known limitations (daily Hobby cron, request-body edge case, IP-based throttling, custom logo assets, no git commit) remain open.
