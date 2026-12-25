@@ -18,12 +18,21 @@ from apps.shares.constants import (
     format_bytes,
 )
 
+from .context_processors import asset_version
+
 logger = logging.getLogger("clipnetic")
+
+# The landing and about pages share the same static data; build it once.
+_PUBLIC_PAGE_CONTEXT = {
+    "guest_limits": GUEST_LIMITS,
+    "member_limits": MEMBER_LIMITS,
+    "format_groups": SUPPORTED_FORMAT_GROUPS,
+}
 
 
 def _render_error(template_name: str, status: int) -> HttpResponse:
     """Render a standalone error page without database or session access."""
-    html = render_to_string(template_name)
+    html = render_to_string(template_name, {"ASSET_VERSION": asset_version()})
     return HttpResponse(html, status=status, content_type="text/html; charset=utf-8")
 
 
@@ -80,22 +89,12 @@ def rate_limited(request, exception=None):
 
 @require_GET
 def landing(request):
-    context = {
-        "guest_limits": GUEST_LIMITS,
-        "member_limits": MEMBER_LIMITS,
-        "format_groups": SUPPORTED_FORMAT_GROUPS,
-    }
-    return render(request, "pages/landing.html", context)
+    return render(request, "pages/landing.html", _PUBLIC_PAGE_CONTEXT)
 
 
 @require_GET
 def about(request):
-    context = {
-        "guest_limits": GUEST_LIMITS,
-        "member_limits": MEMBER_LIMITS,
-        "format_groups": SUPPORTED_FORMAT_GROUPS,
-    }
-    return render(request, "pages/about.html", context)
+    return render(request, "pages/about.html", _PUBLIC_PAGE_CONTEXT)
 
 
 @require_GET

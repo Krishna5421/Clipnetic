@@ -132,10 +132,13 @@ def _items_total(share: Share) -> int:
     return int(agg["total"] or 0)
 
 
-def _file_items_count(share: Share) -> int:
-    return share.items.filter(
-        item_type__in=[ShareItem.ItemType.FILE, ShareItem.ItemType.IMAGE]
-    ).count()
+def _items_summary(share: Share) -> tuple[int, int]:
+    """Total bytes and file-like item count in one aggregate query."""
+    agg = share.items.aggregate(
+        total=Coalesce(Sum("size_bytes"), 0),
+        files=Count("id", filter=Q(item_type__in=["file", "image"])),
+    )
+    return int(agg["total"] or 0), int(agg["files"] or 0)
 
 
 def _active_sessions_summary(share: Share, now, exclude_id=None) -> tuple[int, int]:
@@ -363,9 +366,8 @@ def authorize_upload(
                 413,
                 {"max_file_bytes": limits["max_file_bytes"]},
             )
-        committed = _items_total(share)
+        committed, file_items = _items_summary(share)
         reserved, reserved_count = _active_sessions_summary(share, now)
-        file_items = _file_items_count(share)
         if file_items + reserved_count + 1 > limits["max_files"]:
             raise ServiceError(
                 "too_many_files",
@@ -538,11 +540,10 @@ def complete_upload(upload_id, *, draft_token: str | None, user) -> UploadSessio
             )
         else:
             limits = share_locked.limits
-            committed = _items_total(share_locked)
+            committed, file_items = _items_summary(share_locked)
             others_total, others_count = _active_sessions_summary(
                 share_locked, now, exclude_id=session_locked.pk
             )
-            file_items = _file_items_count(share_locked)
             if file_items + others_count + 1 > limits["max_files"]:
                 failed_error = ServiceError(
                     "too_many_files",
@@ -654,7 +655,8 @@ def finalize_share(
     with transaction.atomic():
         share = _lock_pending_share(share_id, draft_token, user, now)
         limits = share.limits
-        items = list(share.items.all())
+        # Content can be up to 1 MB per item and is not part of this response.
+        items = list(share.items.only("id", "size_bytes", "item_type"))
         if not items:
             raise ServiceError(
                 "empty_share", "Add at least one item before generating an access code.", 400
@@ -814,8 +816,7 @@ def _rate_limit_error(seconds: int) -> ServiceError:
     )
 
 
-def _retrieval_lock_seconds(key: str, now) -> int:
-    entry = RateLimitEntry.objects.filter(key=key).first()
+def _retrieval_lock_seconds(entry, now) -> int:
     if entry and entry.locked_until and entry.locked_until > now:
         return max(1, int((entry.locked_until - now).total_seconds()))
     return 0
@@ -913,7 +914,11 @@ def _item_payload(item: ShareItem, share: Share, retrieval_token: str) -> dict:
 
 def _build_retrieval_payload(share: Share, now) -> dict:
     token = issue_retrieval_token(share)
-    items = list(share.items.all())
+    items = list(
+        share.items.only(
+            "id", "item_type", "original_filename", "mime_type", "size_bytes", "content"
+        )
+    )
     zip_url = (
         f"{reverse('share_content_zip', kwargs={'share_id': share.id})}?"
         f"{urlencode({'t': token})}"
@@ -950,7 +955,8 @@ def retrieve_by_code(code, *, ip: str = "") -> dict:
 
     now = timezone.now()
     key = f"retrieve:{codes.ip_bucket(ip)}"
-    locked = _retrieval_lock_seconds(key, now)
+    entry = RateLimitEntry.objects.filter(key=key).first()
+    locked = _retrieval_lock_seconds(entry, now)
     if locked:
         raise _rate_limit_error(locked)
 
@@ -971,7 +977,9 @@ def retrieve_by_code(code, *, ip: str = "") -> dict:
             raise _rate_limit_error(locked)
         raise _generic_retrieval_error()
 
-    _reset_retrieval_failures(key)
+    # Only write when a failure record exists; successful codes usually have none.
+    if entry is not None:
+        _reset_retrieval_failures(key)
     return _build_retrieval_payload(share, now)
 
 
@@ -1039,9 +1047,11 @@ def _find_by_management_token(token) -> Share:
 def _management_payload(share: Share, now) -> dict:
     items = []
     total = 0
-    for item in share.items.all():
+    file_count = 0
+    for item in share.items.defer("content"):
         total += item.size_bytes
         if item.is_file_like:
+            file_count += 1
             label = item.original_filename or "File"
         elif item.item_type == ShareItem.ItemType.TEXT:
             label = "Text note"
@@ -1069,7 +1079,7 @@ def _management_payload(share: Share, now) -> dict:
         "remaining_seconds": remaining,
         "code_length": share.code_length,
         "total_size": total,
-        "file_count": sum(1 for i in share.items.all() if i.is_file_like),
+        "file_count": file_count,
         "item_count": len(items),
         "items": items,
         "can_revoke": share.status == Share.Status.ACTIVE,
@@ -1124,7 +1134,11 @@ def delete_share_by_token(token) -> dict:
 
 def list_owned_shares(user) -> list[dict]:
     now = timezone.now()
-    shares = list(Share.objects.filter(user=user).order_by("-created_at")[:20])
+    shares = list(
+        Share.objects.filter(user=user)
+        .only("id", "status", "created_at", "expires_at", "total_size", "item_count", "file_count")
+        .order_by("-created_at")[:20]
+    )
     output = []
     for share in shares:
         if share.is_expired(now):
@@ -1173,7 +1187,7 @@ def delete_account(user) -> dict:
     Fails safely: if storage deletion cannot be confirmed for any share, the
     account is kept so cleanup can be retried and files are never orphaned.
     """
-    shares = list(Share.objects.filter(user=user))
+    shares = list(Share.objects.filter(user=user).only("id", "status"))
     failed = 0
     for share in shares:
         status = (

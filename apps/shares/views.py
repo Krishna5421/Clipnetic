@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import zipstream
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET
 
+from apps.core.context_processors import asset_version
 from apps.storage import client as storage_client
 from apps.storage.exceptions import StorageError, StorageUnavailable
 
@@ -30,7 +32,7 @@ logger = logging.getLogger("clipnetic.shares")
 
 def _html_error(message: str, status: int) -> HttpResponse:
     template = "errors/410.html" if status in (404, 410) else "errors/503.html"
-    html = render_to_string(template, {"message": message})
+    html = render_to_string(template, {"message": message, "ASSET_VERSION": asset_version()})
     return HttpResponse(html, status=status, content_type="text/html; charset=utf-8")
 
 
@@ -165,19 +167,34 @@ def share_content_zip(request, share_id):
 
     storage = storage_client.get_storage()
     # Preflight every stored object before the response begins. This prevents
-    # silently returning a ZIP that is missing files.
-    try:
-        for item in file_items:
-            if storage.head_object(item.storage_path) is None:
+    # silently returning a ZIP that is missing files. The checks are
+    # independent, so run them together to avoid one storage round trip per file.
+    if len(file_items) > 1:
+        workers = min(8, len(file_items))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(storage.head_object, item.storage_path) for item in file_items]
+            try:
+                for future in futures:
+                    if future.result() is None:
+                        return _html_error(
+                            "Some files in this share are no longer available.", 502
+                        )
+            except StorageUnavailable:
                 return _html_error(
-                    "Some files in this share are no longer available.", 502
+                    "File storage is temporarily unavailable. Please try again.", 503
                 )
-    except StorageUnavailable:
-        return _html_error(
-            "File storage is temporarily unavailable. Please try again.", 503
-        )
-    except StorageError:
-        return _html_error("Some files in this share are no longer available.", 502)
+            except StorageError:
+                return _html_error("Some files in this share are no longer available.", 502)
+    elif file_items:
+        try:
+            if storage.head_object(file_items[0].storage_path) is None:
+                return _html_error("Some files in this share are no longer available.", 502)
+        except StorageUnavailable:
+            return _html_error(
+                "File storage is temporarily unavailable. Please try again.", 503
+            )
+        except StorageError:
+            return _html_error("Some files in this share are no longer available.", 502)
 
     archive = zipstream.ZipStream(compress_type=zipstream.ZIP_DEFLATED)
     seen: set[str] = set()
