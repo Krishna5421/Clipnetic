@@ -6,9 +6,9 @@
   <title>{% block title %}Page not found{% endblock %} — Clipnetic</title>
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#101412">
-  <script src="{% static 'js/theme-init.js' %}"></script>
-  <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'js/theme-init.js' %}?v={{ ASSET_VERSION }}"></script>
+  <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ ASSET_VERSION }}">
 </head>
 <body class="error-page">
   <main class="error-card" id="main">

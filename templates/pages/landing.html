@@ -246,5 +246,5 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'js/landing.js' %}" defer></script>
+<script src="{% static 'js/landing.js' %}?v={{ ASSET_VERSION }}" defer data-page-script></script>
 {% endblock %}

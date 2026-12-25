@@ -34,6 +34,6 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'js/share-view.js' %}" defer></script>
-<script src="{% static 'js/link.js' %}" defer></script>
+<script src="{% static 'js/share-view.js' %}?v={{ ASSET_VERSION }}" defer data-page-script></script>
+<script src="{% static 'js/link.js' %}?v={{ ASSET_VERSION }}" defer data-page-script></script>
 {% endblock %}

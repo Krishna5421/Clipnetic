@@ -61,9 +61,14 @@ def database_config_from_url(url: str) -> dict:
     """Build a Django PostgreSQL config from a Supabase connection URI.
 
     Works with the direct connection URI and with the transaction pooler URI
-    (port 6543). Pooler connections are short lived, so server-side cursors are
-    disabled and persistent connections stay off. SSL defaults to "require"
-    because Supabase rejects connections without TLS.
+    (port 6543). Pooler connections use no server-side cursors. SSL defaults
+    to "require" because Supabase rejects connections without TLS.
+
+    Connections are reused for a bounded time (DATABASE_CONN_MAX_AGE, default
+    300 seconds) and checked before reuse. A warm serverless instance skips a
+    new TLS connection on each request, while a stale or frozen socket is
+    closed and reopened instead of being reused unsafely. Set
+    DATABASE_CONN_MAX_AGE=0 to open a fresh connection per request.
     """
     raw = (url or "").strip().strip("\"'").strip()
     if not raw:
@@ -89,6 +94,7 @@ def database_config_from_url(url: str) -> dict:
         "connect_timeout": env_int("DATABASE_CONNECT_TIMEOUT", 10),
         "application_name": env("DATABASE_APPLICATION_NAME", "clipnetic") or "clipnetic",
     }
+    conn_max_age = max(0, env_int("DATABASE_CONN_MAX_AGE", 300))
     return {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": unquote(parsed.path.lstrip("/")),
@@ -96,9 +102,9 @@ def database_config_from_url(url: str) -> dict:
         "PASSWORD": unquote(parsed.password or ""),
         "HOST": host,
         "PORT": str(port),
-        # Serverless: one short connection per request, no stale sockets.
-        "CONN_MAX_AGE": 0,
-        "CONN_HEALTH_CHECKS": False,
+        # Bounded reuse per warm serverless instance; stale sockets are checked.
+        "CONN_MAX_AGE": conn_max_age,
+        "CONN_HEALTH_CHECKS": bool(conn_max_age),
         "DISABLE_SERVER_SIDE_CURSORS": bool(is_pooler),
         "OPTIONS": options,
     }

@@ -86,5 +86,5 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'js/account.js' %}" defer></script>
+<script src="{% static 'js/account.js' %}?v={{ ASSET_VERSION }}" defer data-page-script></script>
 {% endblock %}

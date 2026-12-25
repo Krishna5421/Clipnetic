@@ -14,12 +14,10 @@ class SecurityHeadersMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-
-    def __call__(self, request):
-        response = self.get_response(request)
         supabase = getattr(settings, "SUPABASE_ORIGIN", "") or ""
         supabase_source = f" {supabase}" if supabase else ""
-        csp = (
+        # The policy is identical for every response, so build it once.
+        self.csp = (
             "default-src 'self'; "
             "script-src 'self'; "
             "style-src 'self'; "
@@ -33,7 +31,10 @@ class SecurityHeadersMiddleware:
             "form-action 'self' https://accounts.google.com; "
             "frame-ancestors 'none'"
         )
-        response.setdefault("Content-Security-Policy", csp)
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response.setdefault("Content-Security-Policy", self.csp)
         response.setdefault(
             "Permissions-Policy",
             "camera=(), microphone=(), geolocation=(), payment=()",
