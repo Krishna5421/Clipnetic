@@ -60,10 +60,11 @@
   var showQrBtn = qs("[data-show-qr]");
   var newShareBtn = qs("[data-new-share]");
   var linkSection = qs("[data-link-section]");
-  var qrModal = qs("[data-qr-modal]");
-  var qrImage = qs("[data-qr-image]");
-  var qrLink = qs("[data-qr-link]");
-  var qrCloseButtons = qsa("[data-qr-close]");
+  // The QR dialog lives outside #send-app, so it is looked up in the document.
+  var qrModal = document.querySelector("[data-qr-modal]");
+  var qrImage = document.querySelector("[data-qr-image]");
+  var qrLink = document.querySelector("[data-qr-link]");
+  var qrCloseButtons = Array.prototype.slice.call(document.querySelectorAll("[data-qr-close]"));
 
   var state = {
     draftId: null,
@@ -186,7 +187,9 @@
         text: "Remove",
         "aria-label": "Remove " + item.name
       });
-      removeBtn.disabled = state.submitting;
+      removeBtn.disabled = state.submitting || !!item.removing;
+      removeBtn.textContent = item.removing ? "Removing…" : "Remove";
+      removeBtn.setAttribute("aria-label", (item.removing ? "Removing " : "Remove ") + item.name);
       removeBtn.addEventListener("click", function () { removeStaged(item); });
 
       var node = C.el("li", { class: "staged-item" + (item.status === "failed" ? " is-failed" : "") }, [
@@ -369,19 +372,26 @@
   }
 
   function removeStaged(item) {
-    if (state.submitting) return;
+    if (state.submitting || item.removing) return;
     clearBuilderMessages();
     function drop() {
+      item.removing = false;
       state.staged = state.staged.filter(function (entry) { return entry !== item; });
       renderStaged();
     }
     if (item.itemId && state.draftId) {
+      item.removing = true;
+      renderStaged();
       C.api("/api/shares/" + state.draftId + "/items/" + item.itemId + "/", {
         method: "DELETE",
         headers: { "X-Share-Token": state.draftToken || "" }
       }).then(
         drop,
-        function (err) { showBuilderError(C.errorMessage(err)); }
+        function (err) {
+          item.removing = false;
+          renderStaged();
+          showBuilderError(C.errorMessage(err));
+        }
       );
     } else {
       drop();
@@ -428,6 +438,7 @@
         var xhr = new XMLHttpRequest();
         state.xhr = xhr;
         xhr.open("PUT", auth.upload_url, true);
+        xhr.timeout = 600000;
         xhr.setRequestHeader("Content-Type", auth.content_type);
         xhr.upload.onprogress = function (event) {
           if (event.lengthComputable && event.total > 0) {
@@ -463,6 +474,14 @@
           reject({
             code: "network_error",
             message: 'The upload of "' + item.name + '" was interrupted. Check your connection and try again.',
+            status: 0
+          });
+        };
+        xhr.ontimeout = function () {
+          state.xhr = null;
+          reject({
+            code: "network_error",
+            message: 'The upload of "' + item.name + '" took too long and was stopped. Check your connection and try again.',
             status: 0
           });
         };
@@ -519,8 +538,8 @@
     resultExpiry.textContent = result.expiry_label || C.formatCountdown(result.expiry_seconds || 0);
     resultExpiryExact.textContent = C.formatDateTime(result.expires_at) || "—";
     resultManage.href = result.manage_url || "#";
-    qrImage.src = result.qr_data_url || "";
-    qrLink.textContent = result.share_url || "";
+    if (qrImage) qrImage.src = result.qr_data_url || "";
+    if (qrLink) qrLink.textContent = result.share_url || "";
     if (successStatus) {
       successStatus.textContent = "Share created. Access code " + String(result.code || "").split("").join(" ") + ".";
     }
@@ -770,14 +789,27 @@
   function copyWithFeedback(button, text, fallbackLabel) {
     C.copyText(text).then(function (ok) {
       if (ok) {
-        var original = button.textContent;
+        if (!button._copyLabel) button._copyLabel = button.textContent || fallbackLabel;
+        if (button._copyTimer) window.clearTimeout(button._copyTimer);
         button.textContent = "Copied";
         C.announce("Copied to clipboard.");
-        window.setTimeout(function () { button.textContent = original || fallbackLabel; }, 1600);
+        button._copyTimer = window.setTimeout(function () {
+          button._copyTimer = 0;
+          button.textContent = button._copyLabel || fallbackLabel;
+        }, 1600);
       } else {
         C.announce("Copy failed. Select the text and copy it manually.");
       }
     });
+  }
+
+  function resetCopyButton(button, fallbackLabel) {
+    if (!button) return;
+    if (button._copyTimer) {
+      window.clearTimeout(button._copyTimer);
+      button._copyTimer = 0;
+    }
+    button.textContent = button._copyLabel || fallbackLabel;
   }
 
   if (copyCodeBtn) {
@@ -823,6 +855,7 @@
 
   if (newShareBtn) {
     newShareBtn.addEventListener("click", function () {
+      if (state.submitting) return;
       state.run += 1;
       state.draftId = null;
       state.draftToken = null;
@@ -842,8 +875,14 @@
       if (settingsAside) settingsAside.hidden = false;
       builderView.hidden = false;
       codeDisplay.replaceChildren();
-      qrImage.removeAttribute("src");
-      if (qrModal) qrModal.hidden = true;
+      if (qrImage) qrImage.removeAttribute("src");
+      if (qrLink) qrLink.textContent = "";
+      if (qrModal) {
+        qrModal.hidden = true;
+        qrModal.removeAttribute("data-open");
+      }
+      resetCopyButton(copyCodeBtn, "Copy Code");
+      resetCopyButton(copyLinkBtn, "Copy Link");
       qsa("[data-text-input]").forEach(function (area) {
         area.value = "";
         area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -868,11 +907,5 @@
       window.removeEventListener("beforeunload", onBeforeUnload);
     });
   }
-  if (C.onBeforeLeave) {
-    // Partial navigation falls back to a normal page load while uploading,
-    // so the existing leave warning and upload abort behavior stay intact.
-    C.onBeforeLeave(function () { return state.submitting; });
-  }
-
   renderStaged();
 })();
