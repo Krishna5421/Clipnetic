@@ -3441,3 +3441,48 @@ html[data-theme="light"] .code-length-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Navigation progress: shown only when a partial page change is slow. */
+html.is-navigating {
+  cursor: progress;
+}
+
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 1000;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent));
+  transform-origin: 0 50%;
+  animation: nav-progress 1.2s ease-in-out infinite;
+}
+
+.nav-progress[hidden] {
+  display: none;
+}
+
+@keyframes nav-progress {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleX(0.65);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+}

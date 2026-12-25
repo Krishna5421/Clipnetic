@@ -25,6 +25,10 @@
     return "Something went wrong. Please try again.";
   }
 
+  // Every API request has a time limit, so a dead connection can never leave
+  // a button disabled or a form stuck in a loading state.
+  var API_TIMEOUT = 30000;
+
   function api(path, options) {
     options = options || {};
     var method = (options.method || "GET").toUpperCase();
@@ -40,32 +44,93 @@
       init.body = JSON.stringify(options.json);
     }
 
+    var timeoutMs = options.timeout === undefined ? API_TIMEOUT : Number(options.timeout) || 0;
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var callerSignal = options.signal || null;
+    var timer = 0;
+    var timedOut = false;
+    var cancelled = false;
+
+    function abortRequest() {
+      if (controller) {
+        try { controller.abort(); } catch (err) { /* ignore */ }
+      }
+    }
+    function onCallerAbort() {
+      cancelled = true;
+      abortRequest();
+    }
+    if (callerSignal) {
+      if (callerSignal.aborted) onCallerAbort();
+      else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    if (controller) {
+      init.signal = controller.signal;
+      if (timeoutMs > 0) {
+        timer = window.setTimeout(function () {
+          timedOut = true;
+          abortRequest();
+        }, timeoutMs);
+      }
+    }
+    function clearRequestTimer() {
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+      if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+    }
+
     return fetch(path, init).then(
       function (response) {
-        return response.text().then(function (text) {
-          var data = null;
-          if (text) {
-            try {
-              data = JSON.parse(text);
-            } catch (err) {
-              data = null;
+        return response.text().then(
+          function (text) {
+            clearRequestTimer();
+            var data = null;
+            if (text) {
+              try {
+                data = JSON.parse(text);
+              } catch (err) {
+                data = null;
+              }
             }
-          }
-          if (!response.ok) {
-            var detail = data && data.error ? data.error : {};
-            var retryAfter = parseInt(response.headers.get("Retry-After") || "0", 10) || 0;
+            if (!response.ok) {
+              var detail = data && data.error ? data.error : {};
+              var retryAfter = parseInt(response.headers.get("Retry-After") || "0", 10) || 0;
+              throw {
+                code: detail.code || "request_failed",
+                message: detail.message || fallbackMessage(response.status),
+                status: response.status,
+                details: detail.details || null,
+                retryAfter: retryAfter
+              };
+            }
+            return data === null ? {} : data;
+          },
+          function () {
+            clearRequestTimer();
             throw {
-              code: detail.code || "request_failed",
-              message: detail.message || fallbackMessage(response.status),
-              status: response.status,
-              details: detail.details || null,
-              retryAfter: retryAfter
+              code: cancelled ? "cancelled" : "network_error",
+              message: cancelled
+                ? "The request was cancelled."
+                : "Could not reach the server. Check your connection and try again.",
+              status: 0
             };
           }
-          return data === null ? {} : data;
-        });
+        );
       },
       function () {
+        clearRequestTimer();
+        if (timedOut) {
+          throw {
+            code: "timeout",
+            message: "The request took too long. Check your connection and try again.",
+            status: 0
+          };
+        }
+        if (cancelled) {
+          throw { code: "cancelled", message: "The request was cancelled.", status: 0 };
+        }
         throw {
           code: "network_error",
           message: "Could not reach the server. Check your connection and try again.",
@@ -168,11 +233,9 @@
     }
   }
 
-  var localTimeNodes = null;
   function localizeTimes() {
-    // Cache the node list per page; the page swap resets it.
-    localTimeNodes = document.querySelectorAll("[data-local-time]");
-    Array.prototype.forEach.call(localTimeNodes, function (node) {
+    var nodes = document.querySelectorAll("[data-local-time]");
+    Array.prototype.forEach.call(nodes, function (node) {
       var raw = node.getAttribute("data-local-time");
       var text = formatDateTime(raw);
       if (text) {
@@ -180,7 +243,6 @@
         node.setAttribute("datetime", raw);
       }
     });
-    localTimeNodes = null;
   }
 
   function bindNav() {
@@ -255,24 +317,18 @@
   }
 
   // ------------------------------------------------------------------
-  // Page lifecycle: scripts register cleanup and leave guards here so a
-  // partial page swap never leaves old listeners, timers or observers.
+  // Page lifecycle: the landing page script registers cleanup here so a
+  // partial visit to About never leaves timers, observers or listeners.
   // ------------------------------------------------------------------
   var leaveHandlers = [];
-  var leaveGuards = [];
 
   function onLeave(handler) {
     if (typeof handler === "function") leaveHandlers.push(handler);
   }
 
-  function onBeforeLeave(guard) {
-    if (typeof guard === "function") leaveGuards.push(guard);
-  }
-
   function runLeaveHandlers() {
     var handlers = leaveHandlers;
     leaveHandlers = [];
-    leaveGuards = [];
     handlers.forEach(function (handler) {
       try {
         handler();
@@ -282,58 +338,54 @@
     });
   }
 
-  function hasLeaveGuard() {
-    for (var i = 0; i < leaveGuards.length; i += 1) {
-      try {
-        if (leaveGuards[i]()) return true;
-      } catch (err) {
-        /* ignore guard errors */
-      }
-    }
-    return false;
-  }
+  // ------------------------------------------------------------------
+  // Partial navigation for the two static information pages only:
+  // Home (/) and About (/about/). Quick Share, Access, Account and the
+  // sign-in page always use normal browser navigation, so forms, uploads,
+  // redirects, history and leave warnings stay fully reliable.
+  // ------------------------------------------------------------------
+  var PARTIAL_PAGES = { "/": 1, "/about/": 1 };
+  var CACHE_TTL = 15000;
+  var MAX_CACHE_ENTRIES = 4;
+  var NAV_TIMEOUT = 9000;
+  var SCRIPT_TIMEOUT = 8000;
+  var PROGRESS_DELAY = 120;
 
-  // ------------------------------------------------------------------
-  // Fast page navigation (progressive enhancement).
-  // Internal page links load HTML with fetch, swap the main region and
-  // re-run that page's scripts. The URL, history, back/forward, direct
-  // URLs, reload and new tabs behave like normal page loads.
-  // ------------------------------------------------------------------
-  var PAGE_PATHS = {
-    "/": 1,
-    "/share/": 1,
-    "/access/": 1,
-    "/about/": 1,
-    "/account/": 1,
-    "/accounts/login/": 1
-  };
-  // Only public, content-stable pages are kept in the per-tab memory cache.
-  // Account and login pages always come fresh from the server.
-  var CACHEABLE_PATHS = { "/": 1, "/share/": 1, "/access/": 1, "/about/": 1 };
-  var PREFETCH_TTL = 15000;
-  var MAX_CACHE_ENTRIES = 8;
   var router = {
     enabled: !!(window.fetch && window.history && window.history.pushState && window.DOMParser && window.Promise),
     cache: {},
     cacheKeys: [],
-    controller: null,
     token: 0,
     lastHref: stripHash(location.href)
   };
-  var prefetchInflight = 0;
-  var prefetchSeen = {};
+  var inflightPages = {};
+  var progressTimer = 0;
+  var progressBar = null;
 
   function stripHash(href) {
     var index = href.indexOf("#");
     return index === -1 ? href : href.slice(0, index);
   }
 
-  function isInternalPage(url) {
-    return url.origin === location.origin && Object.prototype.hasOwnProperty.call(PAGE_PATHS, url.pathname);
+  function isPartialPath(pathname) {
+    return Object.prototype.hasOwnProperty.call(PARTIAL_PAGES, pathname);
+  }
+
+  function isPartialUrl(url) {
+    return url.origin === location.origin && isPartialPath(url.pathname) && url.search === "";
+  }
+
+  function canNavigatePartially(url) {
+    return router.enabled && isPartialPath(location.pathname) && isPartialUrl(url);
   }
 
   function isMemberDocument(doc) {
     return !!doc.querySelector(".site-header .nav-account");
+  }
+
+  function assetVersionOf(doc) {
+    var meta = doc.querySelector('meta[name="asset-version"]');
+    return meta ? meta.getAttribute("content") || "" : "";
   }
 
   function saveScroll() {
@@ -409,6 +461,38 @@
     });
   }
 
+  // Thin top progress bar. It appears only when a navigation takes longer
+  // than PROGRESS_DELAY, so fast clicks do not flash anything.
+  function ensureProgressBar() {
+    if (progressBar) return progressBar;
+    var bar = document.createElement("div");
+    bar.className = "nav-progress";
+    bar.setAttribute("data-nav-progress", "");
+    bar.setAttribute("aria-hidden", "true");
+    bar.hidden = true;
+    document.body.appendChild(bar);
+    progressBar = bar;
+    return bar;
+  }
+
+  function startProgress() {
+    document.documentElement.classList.add("is-navigating");
+    if (progressTimer) window.clearTimeout(progressTimer);
+    progressTimer = window.setTimeout(function () {
+      progressTimer = 0;
+      ensureProgressBar().hidden = false;
+    }, PROGRESS_DELAY);
+  }
+
+  function stopProgress() {
+    if (progressTimer) {
+      window.clearTimeout(progressTimer);
+      progressTimer = 0;
+    }
+    document.documentElement.classList.remove("is-navigating");
+    if (progressBar) progressBar.hidden = true;
+  }
+
   function applyDocument(newDoc) {
     var currentMain = document.getElementById("main");
     var nextMain = newDoc.getElementById("main");
@@ -443,14 +527,31 @@
     var scripts = Array.prototype.slice.call(newDoc.querySelectorAll("body script[data-page-script]"));
     return scripts.reduce(function (chain, source) {
       return chain.then(function () {
-        if (token !== router.token) return;
-        return new Promise(function (resolve) {
+        if (token !== router.token) return Promise.reject({ stale: true });
+        return new Promise(function (resolve, reject) {
           var script = document.createElement("script");
+          var settled = false;
+          var timer = window.setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            reject({ scriptFailed: true });
+          }, SCRIPT_TIMEOUT);
+          function done(ok) {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            script.removeEventListener("load", onLoad);
+            script.removeEventListener("error", onError);
+            if (ok) resolve();
+            else reject({ scriptFailed: true });
+          }
+          function onLoad() { done(true); }
+          function onError() { done(false); }
           script.src = source.getAttribute("src");
           script.async = false;
           script.setAttribute("data-page-script", "");
-          script.addEventListener("load", function () { resolve(); }, { once: true });
-          script.addEventListener("error", function () { resolve(); }, { once: true });
+          script.addEventListener("load", onLoad);
+          script.addEventListener("error", onError);
           document.body.appendChild(script);
         });
       });
@@ -466,7 +567,7 @@
   function readCached(key) {
     var hit = router.cache[key];
     if (!hit) return null;
-    if (Date.now() - hit.at > PREFETCH_TTL) {
+    if (Date.now() - hit.at > CACHE_TTL) {
       deleteCached(key);
       return null;
     }
@@ -489,6 +590,73 @@
     return /^(slow-2g|2g)$/.test(conn.effectiveType || "");
   }
 
+  // One shared HTML loader for navigation and hover prefetch. A click while
+  // a prefetch is still running reuses the same request instead of sending a
+  // duplicate. Stale results are ignored by the caller's token.
+  function loadHtml(key) {
+    if (inflightPages[key]) return inflightPages[key];
+    var promise = new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = window.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject({ timeout: true });
+      }, NAV_TIMEOUT);
+      function finish(fn, value) {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        fn(value);
+      }
+      fetch(key, { credentials: "same-origin", headers: { Accept: "text/html" } }).then(
+        function (response) {
+          if (!response || response.type !== "basic" || !response.ok) {
+            finish(reject, { fallback: true });
+            return null;
+          }
+          var type = response.headers.get("content-type") || "";
+          if (type.indexOf("text/html") === -1) {
+            finish(reject, { fallback: true });
+            return null;
+          }
+          var finalHref = response.url || key;
+          var expected;
+          var finalUrl;
+          try {
+            expected = new URL(key, location.href);
+            finalUrl = new URL(finalHref, location.href);
+          } catch (err) {
+            finish(reject, { fallback: true });
+            return null;
+          }
+          if (
+            finalUrl.origin !== location.origin ||
+            finalUrl.pathname !== expected.pathname ||
+            finalUrl.search !== expected.search
+          ) {
+            finish(reject, { fallback: true });
+            return null;
+          }
+          return response.text().then(function (html) {
+            var cacheControl = response.headers.get("cache-control") || "";
+            if (cacheControl.indexOf("no-store") === -1 && isPartialPath(finalUrl.pathname)) {
+              writeCached(key, html);
+            }
+            finish(resolve, { html: html, finalHref: finalHref });
+          });
+        }
+      ).catch(function () {
+        finish(reject, { fallback: true });
+      });
+    });
+    inflightPages[key] = promise;
+    function cleanup() {
+      if (inflightPages[key] === promise) delete inflightPages[key];
+    }
+    promise.then(cleanup, cleanup);
+    return promise;
+  }
+
   function eligibleAnchor(event) {
     var node = event.target;
     var anchor = node && node.closest ? node.closest("a[href]") : null;
@@ -502,53 +670,25 @@
     } catch (err) {
       return null;
     }
-    if (!isInternalPage(url)) return null;
-    // Same document (including a hash change) stays a native browser action.
+    if (!canNavigatePartially(url)) return null;
+    // Same-document links (including hash links) stay a native browser action.
     if (url.pathname === location.pathname && url.search === location.search) return null;
     return url;
   }
 
   function prefetchUrl(rawHref) {
     if (!router.enabled || connectionIsConstrained()) return;
-    var href = stripHash(rawHref);
-    if (readCached(href) || prefetchSeen[href] || prefetchInflight >= 2) return;
-    prefetchSeen[href] = true;
-    prefetchInflight += 1;
-    function release() {
-      prefetchInflight = Math.max(0, prefetchInflight - 1);
-      window.setTimeout(function () { delete prefetchSeen[href]; }, 3000);
+    var url;
+    try {
+      url = new URL(rawHref, location.href);
+    } catch (err) {
+      return;
     }
-    fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" } }).then(
-      function (response) {
-        if (!response || !response.ok || response.type !== "basic") return null;
-        var type = response.headers.get("content-type") || "";
-        if (type.indexOf("text/html") === -1) return null;
-        var cacheControl = response.headers.get("cache-control") || "";
-        if (cacheControl.indexOf("no-store") !== -1) return null;
-        var finalUrl;
-        try {
-          finalUrl = new URL(response.url || href);
-        } catch (err) {
-          return null;
-        }
-        if (finalUrl.origin !== location.origin) return null;
-        if (finalUrl.pathname !== new URL(href).pathname) return null;
-        return response.text().then(function (html) {
-          writeCached(href, html);
-        });
-      }
-    ).then(release, release);
-  }
-
-  var pointerTimer = 0;
-  var pointerTarget = null;
-
-  function clearPointerPrefetch() {
-    if (pointerTimer) {
-      window.clearTimeout(pointerTimer);
-      pointerTimer = 0;
-    }
-    pointerTarget = null;
+    if (!canNavigatePartially(url)) return;
+    var key = stripHash(url.href);
+    if (readCached(key) || inflightPages[key]) return;
+    if (Object.keys(inflightPages).length >= 2) return;
+    loadHtml(key).catch(function () {});
   }
 
   function navigate(href, options) {
@@ -564,23 +704,28 @@
       window.location.assign(href);
       return;
     }
-    var token = ++router.token;
-    if (router.controller) {
-      try { router.controller.abort(); } catch (err) { /* ignore */ }
+    if (!isPartialUrl(url)) {
+      window.location.assign(url.href);
+      return;
     }
-    router.controller = typeof AbortController !== "undefined" ? new AbortController() : null;
 
+    var token = ++router.token;
     if (options.push) saveScroll();
     var restoreY = options.restoreY;
     var cacheKey = stripHash(url.href);
 
+    function isCurrent() {
+      return token === router.token;
+    }
+
     function fallback() {
-      if (token !== router.token) return;
+      if (!isCurrent()) return;
+      stopProgress();
       window.location.assign(url.href);
     }
 
     function finish(html, finalHref) {
-      if (token !== router.token) return;
+      if (!isCurrent()) return;
       var newDoc;
       try {
         newDoc = new DOMParser().parseFromString(html, "text/html");
@@ -594,6 +739,13 @@
       }
       // A sign-in state change is safest as a normal full page load.
       if (isMemberDocument(document) !== isMemberDocument(newDoc)) {
+        fallback();
+        return;
+      }
+      // HTML from another deployment can point at old asset URLs. Load it
+      // normally instead of swapping in a page whose scripts may not exist.
+      var currentVersion = assetVersionOf(document);
+      if (!currentVersion || assetVersionOf(newDoc) !== currentVersion) {
         fallback();
         return;
       }
@@ -632,69 +784,46 @@
         try { document.activeElement.blur(); } catch (err) { /* ignore */ }
       }
 
-      loadPageScripts(newDoc, token).then(function () {
-        if (token !== router.token) return;
-        try {
-          document.dispatchEvent(
-            new CustomEvent("clipnetic:navigate", {
-              detail: { url: finalUrl.href, partial: true }
-            })
-          );
-        } catch (err) {
-          /* CustomEvent is available in every supported browser */
+      loadPageScripts(newDoc, token).then(
+        function () {
+          if (!isCurrent()) return;
+          stopProgress();
+          try {
+            document.dispatchEvent(
+              new CustomEvent("clipnetic:navigate", {
+                detail: { url: finalUrl.href, partial: true }
+              })
+            );
+          } catch (err) {
+            /* CustomEvent is available in every supported browser */
+          }
+        },
+        function (failure) {
+          if (!isCurrent()) return;
+          if (failure && failure.stale) return;
+          // A page script did not load: reload this URL as a normal page so
+          // the visitor never sees a page whose controls are inactive.
+          stopProgress();
+          window.location.assign(finalUrl.href);
         }
-      });
+      );
     }
 
+    startProgress();
     var cached = readCached(cacheKey);
     if (cached) {
       finish(cached, cacheKey);
       return;
     }
-
-    var init = { credentials: "same-origin", headers: { Accept: "text/html" } };
-    if (router.controller) init.signal = router.controller.signal;
-    fetch(url.href, init).then(
-      function (response) {
-        if (token !== router.token) return null;
-        if (response.type !== "basic") {
-          fallback();
-          return null;
-        }
-        var type = response.headers.get("content-type") || "";
-        if (!response.ok || type.indexOf("text/html") === -1) {
-          fallback();
-          return null;
-        }
-        return response.text().then(function (html) {
-          if (token !== router.token) return;
-          var finalHref = response.url || url.href;
-          if (Object.prototype.hasOwnProperty.call(CACHEABLE_PATHS, url.pathname)) {
-            var cacheControl = response.headers.get("cache-control") || "";
-            var finalUrl = null;
-            try {
-              finalUrl = new URL(finalHref, location.href);
-            } catch (err) {
-              finalUrl = null;
-            }
-            if (
-              cacheControl.indexOf("no-store") === -1 &&
-              finalUrl &&
-              finalUrl.origin === location.origin &&
-              finalUrl.pathname === url.pathname &&
-              finalUrl.search === url.search
-            ) {
-              writeCached(cacheKey, html);
-            }
-          }
-          finish(html, finalHref);
-        });
+    loadHtml(cacheKey).then(
+      function (page) {
+        if (!isCurrent()) return;
+        finish(page.html, page.finalHref);
+      },
+      function () {
+        fallback();
       }
-    ).catch(function (err) {
-      if (token !== router.token) return;
-      if (err && err.name === "AbortError") return;
-      fallback();
-    });
+    );
   }
 
   function bindRouter() {
@@ -705,21 +834,22 @@
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       var url = eligibleAnchor(event);
       if (!url) return;
-      // While a page holds unsaved work (for example an upload), let the
-      // browser handle the link so its normal leave warning can appear.
-      if (hasLeaveGuard()) return;
       event.preventDefault();
       navigate(url.href, { push: true });
     });
 
     window.addEventListener("popstate", function (event) {
+      // This document only owns history entries while the visitor is on a
+      // partial page. Native pages keep all history handling in the browser.
+      if (!isPartialPath(location.pathname)) return;
       var target;
       try {
         target = new URL(location.href);
       } catch (err) {
+        window.location.reload();
         return;
       }
-      if (!isInternalPage(target)) {
+      if (!isPartialUrl(target)) {
         window.location.reload();
         return;
       }
@@ -732,35 +862,41 @@
       navigate(location.href, { pop: true, restoreY: restoreY });
     });
 
+    var pointerTimer = 0;
+    var pointerTarget = null;
+
+    function clearPointerPrefetch() {
+      if (pointerTimer) {
+        window.clearTimeout(pointerTimer);
+        pointerTimer = 0;
+      }
+      pointerTarget = null;
+    }
+
     document.addEventListener("pointerover", function (event) {
       if (event.pointerType === "touch") return;
-      var url = eligibleAnchor(event);
-      if (!url) return;
-      var anchor = event.target.closest ? event.target.closest("a[href]") : null;
+      var anchor = event.target && event.target.closest ? event.target.closest("a[href]") : null;
       if (!anchor || anchor === pointerTarget) return;
       clearPointerPrefetch();
+      var url = eligibleAnchor(event);
+      if (!url) return;
       pointerTarget = anchor;
       pointerTimer = window.setTimeout(function () {
         pointerTimer = 0;
-        if (pointerTarget) prefetchUrl(new URL(pointerTarget.href, location.href).href);
+        if (pointerTarget === anchor) prefetchUrl(url.href);
       }, 65);
     });
 
     document.addEventListener("pointerout", function (event) {
-      var anchor = event.target.closest ? event.target.closest("a[href]") : null;
+      var anchor = event.target && event.target.closest ? event.target.closest("a[href]") : null;
       if (!anchor || anchor !== pointerTarget) return;
       if (event.relatedTarget && anchor.contains(event.relatedTarget)) return;
       clearPointerPrefetch();
     });
 
-    document.addEventListener("touchstart", function (event) {
-      var url = eligibleAnchor(event);
-      if (url) prefetchUrl(url.href);
-    }, { passive: true });
-
-    document.addEventListener("focusin", function (event) {
-      var url = eligibleAnchor(event);
-      if (url) prefetchUrl(url.href);
+    window.addEventListener("pagehide", stopProgress);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) stopProgress();
     });
   }
 
@@ -775,7 +911,6 @@
   Clipnetic.el = el;
   Clipnetic.onReady = onReady;
   Clipnetic.onLeave = onLeave;
-  Clipnetic.onBeforeLeave = onBeforeLeave;
   Clipnetic.navigate = navigate;
   Clipnetic.prefetch = prefetchUrl;
 

@@ -6,6 +6,7 @@
   <title>{% block title %}Clipnetic — Copy. Connect. Share.{% endblock %}</title>
   <meta name="description" content="{% block description %}Clipnetic is an online clipboard for text, code, images and files. Generate a secure access code or sharing link and connect your content across devices.{% endblock %}">
   <meta name="theme-color" content="#101412">
+  <meta name="asset-version" content="{{ ASSET_VERSION }}">
   {% block robots %}{% endblock %}
   {% block referrer %}{% endblock %}
   <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}?v={{ ASSET_VERSION }}">
