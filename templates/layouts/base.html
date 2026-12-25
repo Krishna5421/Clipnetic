@@ -8,9 +8,9 @@
   <meta name="theme-color" content="#101412">
   {% block robots %}{% endblock %}
   {% block referrer %}{% endblock %}
-  <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}">
-  <script src="{% static 'js/theme-init.js' %}"></script>
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon.svg' %}?v={{ ASSET_VERSION }}">
+  <script src="{% static 'js/theme-init.js' %}?v={{ ASSET_VERSION }}"></script>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ ASSET_VERSION }}">
   {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -28,8 +28,8 @@
   </main>
   {% block footer %}{% include "components/footer.html" %}{% endblock %}
   <div id="toast-region" class="sr-only" role="status" aria-live="polite"></div>
-  <script src="{% static 'js/common.js' %}" defer></script>
-  <script src="{% static 'js/theme.js' %}" defer></script>
+  <script src="{% static 'js/common.js' %}?v={{ ASSET_VERSION }}" defer></script>
+  <script src="{% static 'js/theme.js' %}?v={{ ASSET_VERSION }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
