@@ -520,9 +520,11 @@ def complete_upload(upload_id, *, draft_token: str | None, user) -> UploadSessio
     failed_error: ServiceError | None = None
     with transaction.atomic():
         share_locked = Share.objects.select_for_update().filter(pk=share.pk).first()
+        # Lock only the upload session row. Do not join the nullable item
+        # relation here: PostgreSQL rejects FOR UPDATE on the nullable side of
+        # an outer join. The item is loaded separately only when needed.
         session_locked = (
             UploadSession.objects.select_for_update()
-            .select_related("item")
             .filter(pk=session.pk)
             .first()
         )
@@ -606,11 +608,21 @@ def complete_upload(upload_id, *, draft_token: str | None, user) -> UploadSessio
 def abort_upload(upload_id, *, draft_token: str | None, user) -> dict:
     now = timezone.now()
     with transaction.atomic():
+        # Lock the share before the upload session, the same order used by
+        # complete_upload(), so concurrent complete and abort calls cannot
+        # deadlock on PostgreSQL.
+        share_id = (
+            UploadSession.objects.filter(pk=upload_id)
+            .values_list("share_id", flat=True)
+            .first()
+        )
+        if share_id is None:
+            raise ServiceError("not_found", "This upload was not found.", 404)
+        share = Share.objects.select_for_update().filter(pk=share_id).first()
+        if share is None:
+            raise ServiceError("not_found", "This upload was not found.", 404)
         session = UploadSession.objects.select_for_update().filter(pk=upload_id).first()
         if session is None:
-            raise ServiceError("not_found", "This upload was not found.", 404)
-        share = Share.objects.select_for_update().filter(pk=session.share_id).first()
-        if share is None:
             raise ServiceError("not_found", "This upload was not found.", 404)
         _check_owner(share, draft_token, user)
         if share.status != Share.Status.PENDING:

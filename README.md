@@ -8,6 +8,7 @@ This repository contains **Phase 1 only**: Quick Share (guest and Google sign-in
 
 - Python 3.14, Django 6.1, Django REST Framework 3.18, Django Auth
 - django-allauth 65 (Google Sign-In only, automatic account creation, no email)
+- PyJWT 2 with cryptography (Google ID-token signature verification, installed through `PyJWT[crypto]`)
 - Supabase PostgreSQL (database) and private Supabase Storage (files)
 - HTML5, CSS3 and vanilla JavaScript (no framework, no build step, no syntax highlighting)
 - Fetch API and XMLHttpRequest (real upload progress)
@@ -271,7 +272,17 @@ Management command: `python manage.py cleanup_expired`.
 .venv/Scripts/python.exe manage.py test tests
 ```
 
-Result at the time of writing: **142 tests, all passing** (about 3 seconds, no cleanup warnings). The test command switches to `config.settings.test` automatically (in-memory SQLite, test Google credentials, test cron secret). Storage is replaced by an in-memory fake (`tests/base.py`, patched at `apps.storage.client.get_storage`).
+Result at the time of writing: **174 tests, all passing** on in-memory SQLite (5 PostgreSQL-only tests are skipped), and **174 tests, all passing** against PostgreSQL 16.2 (about 4 seconds on SQLite, 6 seconds on PostgreSQL, no cleanup warnings). The test command switches to `config.settings.test` automatically (in-memory SQLite, test Google credentials, test cron secret). Storage is replaced by an in-memory fake (`tests/base.py`, patched at `apps.storage.client.get_storage`).
+
+PostgreSQL row-locking and concurrency tests use a disposable PostgreSQL database and `config.settings.test_postgres`:
+
+```bash
+CLIPNETIC_TEST_POSTGRES_URL="postgresql://user@127.0.0.1:55432/clipnetic_test?sslmode=disable" \
+  DJANGO_SETTINGS_MODULE=config.settings.test_postgres \
+  .venv/Scripts/python.exe manage.py test tests.test_postgres_locking
+```
+
+To run the whole suite on PostgreSQL, leave out the test label. The same `CLIPNETIC_TEST_POSTGRES_URL` must point to a disposable database, never production.
 
 Coverage:
 
@@ -282,6 +293,8 @@ Coverage:
 - `tests/test_performance.py` — query budgets (management info loads items once, successful retrieval does not write without a rate-limit row, finalize does not load item content), versioned static asset URLs on pages and error pages, stable asset version hash, and Vercel region plus immutable static cache headers.
 - `tests/test_reliability.py` — every layout page carries the asset-version marker used to reject stale cached HTML, only the landing page marks a script for partial navigation, the QR dialog is outside the Send builder root (the element-lookup bug that broke QR and reset), and an expired share shown in the account page or account API expires without waiting on storage.
 - `tests/test_storage_cleanup.py` — Supabase Storage client delete/confirm/retry behavior against a local HTTP test server (quoted bucket name, empty delete responses, "not found" delete confirmed by `HEAD`, failed `HEAD`), cleanup path ownership guard (objects outside `shares/<share_id>/` are skipped), partial-failure reporting, `ABORTED` share retry without double work, and the `cleanup_expired` management command.
+- `tests/test_production_regressions.py` — upload completion (guest image, authenticated upload, double completion, invalid upload ID, invalid draft token, expired upload session, other-user ownership, abort cleanup, and a SQL-shape check that locking queries have no outer join); Google ID-token verification with real RS256 signatures (valid, wrong key, tampered, wrong audience, wrong issuer, expired, unknown key ID); the allauth Google OAuth flow with mocked Google token and certificate endpoints (new user, existing user, safe `next` redirect, logout and re-login, cancelled flow, bad state, invalid ID token, failed token exchange); and `requirements.txt` checks for `PyJWT[crypto]` without the unrelated `jwt` package.
+- `tests/test_postgres_locking.py` — PostgreSQL-only tests: complete upload succeeds with `SELECT ... FOR UPDATE` (the old query raises `NotSupportedError` on PostgreSQL), double completion keeps one item, abort works, two simultaneous completion requests create exactly one item, and a concurrent complete plus abort does not deadlock.
 
 ## Performance and reliability
 
@@ -290,6 +303,7 @@ Coverage:
 - **Request limits:** every JSON API request stops after 30 seconds with a clear message, and file uploads stop after 10 minutes, so a dead connection cannot leave a button or progress panel stuck. Submit, revoke, delete, remove and retrieve actions reject duplicate clicks.
 - **Connections:** bounded PostgreSQL connection reuse with health checks (see `DATABASE_URL` parsing above), keeping Vercel functions in `hnd1` next to Supabase.
 - **Queries:** management info loads items once, finalize and owned-share lists load only needed columns, upload authorization combines two share-item aggregates into one, and successful retrieval skips a needless rate-limit delete. An expired share listed on the account page is invalidated at once without waiting for storage deletion; the cleanup job removes its files. Two simultaneous first rate-limit failures retry instead of raising an error.
+- **Upload completion lock (PostgreSQL fix):** the locked upload-session query no longer joins the nullable `item` relation, so PostgreSQL no longer rejects `FOR UPDATE` with an outer join. The share row is locked before the upload-session row in both complete and abort, so those requests cannot deadlock. Double completion still returns the original item.
 - **Downloads:** ZIP preflight checks stored objects in parallel instead of one storage round trip per file.
 - **Assets:** static URLs carry a content-hash `?v=` token, served with immutable caching; the CSP string is built once per process.
 - **Frontend:** landing scroll reveal reads all rects before writing classes; text byte counters use an ASCII fast path; orbit observers/rAF loops, share-view countdowns and modal listeners are cleaned up when a page is left. The Send page now finds the QR dialog in the document (the dialog sits outside the builder root), so QR display and Create Another Share work.
@@ -303,7 +317,8 @@ Verified on this machine:
 - `manage.py check_db` connected to the live Supabase PostgreSQL database through the transaction pooler and reported `Database: postgresql`, `PostgreSQL 17.12` and a successful connection. The remote schema has no `django_migrations` table yet, so `manage.py migrate` has not been run against it.
 - Development settings raise `ImproperlyConfigured` when `DATABASE_URL` is absent (checked in a subprocess), and production settings use `django.db.backends.postgresql` on port 6543 with the required variables set.
 - Supabase Storage accepted the configured `sb_secret_...` key on the `apikey` header only: bucket listing, signed upload URL creation and signed download URL creation succeeded in a read-only probe. Deleting a missing object returned `StorageNotFound` as designed.
-- All 142 automated tests pass with no cleanup warnings.
+- All 174 automated tests pass with no cleanup warnings on SQLite, and all 174 pass against a temporary local PostgreSQL 16.2 server (including row-locking and concurrency tests). On PostgreSQL 16.2 the old `select_for_update().select_related("item")` query reproduces the exact production error `FOR UPDATE cannot be applied to the nullable side of an outer join`, and the fixed query succeeds.
+- A clean virtual environment installed from `requirements.txt` contains PyJWT 2.15.1 and cryptography 51.0.1; `import jwt` and allauth's deferred JWT module resolve. `requirements.txt` requests `PyJWT[crypto]` and no package named `jwt`.
 - Browser reliability verification (headless Chrome, 1440×900 and 320–2560 px widths, local server): **68 checks pass**. They cover four full navigation cycles, Back/Forward, rapid repeated clicks, a blocked page script (normal reload takes over), hover prefetch with one request, slow navigation with a progress bar that clears, the footer Privacy hash link, sign-in page and guest `/account/` redirect, 4/6-digit retrieval, invalid-code recovery, leaving Access mid-request, exact text display and Copy, Send validation and submission, double-submit prevention, QR open/close, Create Another Share reset, cancel during share creation, management revoke/delete, account revoke, sign-out, private link and management pages, and mobile menu navigation. No console or runtime errors occurred. The 900 ms-throttled Home → About change completed in 640 ms; an unthrottled Home → About change took 46–48 ms, a prefetched About → Home change 14 ms, and a normal Home → Quick Share page load 64–67 ms.
 - `collectstatic --noinput` succeeds.
 - All JavaScript files pass `node --check`.
@@ -319,10 +334,10 @@ Verified on this machine:
 
 **Not verified here** (credentials or services were not available, or the step changes data):
 
-- The full database schema was not created on the live Supabase database and no application data was written there. PostgreSQL-specific behavior in the tests (row locks, partial unique constraints) still ran on SQLite.
+- The full database schema was not created on the live Supabase database and no application data was written there. PostgreSQL row locking and concurrency were verified on a temporary local PostgreSQL 16.2 server, not on the live Supabase database.
 - Real Supabase Storage: signed upload URL creation was checked with a read-only probe against the live project, using the configured `sb_secret_...` key. A real browser upload with XHR progress, QR modal, revoke/delete on a live share and file downloads were not run against Supabase.
 - The Send success panel (access code, sharing link, QR code, Copy buttons, Create Another Share) was only partly checked in a browser because the preview browser was hidden and uploads need Supabase.
-- Google Sign-In: the allauth flow was not executed against Google. `/accounts/login/` returns 500 on the Supabase database until `manage.py migrate` creates the schema, because the login form reads `django_site`.
+- Google Sign-In: the allauth callback, ID-token verification (RS256 signature, issuer, audience, expiry), session creation, redirects, logout and re-login were verified in tests with mocked Google token and certificate endpoints. The flow was not executed against real Google servers. `/accounts/login/` returns 500 on the Supabase database until `manage.py migrate` creates the schema, because the login form reads `django_site`.
 - Apply migrations to the Supabase project: this creates tables, so it was left for you to run.
 - Vercel deployment: the project was not deployed; the Django preset, static file serving and the cron trigger were not observed.
 
@@ -346,4 +361,4 @@ Known limitations and notes:
 7. **Supabase setup:** private bucket plus pooler `DATABASE_URL` and one-time `migrate`; service-role key stays server-side. Not tested against a live Supabase project.
 8. **Google Sign-In setup:** OAuth web client with local and production redirect URIs. Not tested against Google.
 9. **Vercel deployment:** `vercel.json` with the cleanup cron and function duration, production settings module and env validation. Not deployed from this machine.
-10. **Tests and remaining issues:** 142 automated tests pass; the unverified items above (live Supabase, Google Sign-In, Vercel, full Send success panel and real uploads in a browser) and the known limitations (daily Hobby cron, request-body edge case, IP-based throttling, custom logo assets, no git commit) remain open.
+10. **Tests and remaining issues:** 174 automated tests pass on SQLite and on PostgreSQL 16.2; the unverified items above (live Supabase, the real Google OAuth servers, Vercel, full Send success panel and real uploads in a browser) and the known limitations (daily Hobby cron, request-body edge case, IP-based throttling, custom logo assets, no git commit) remain open.

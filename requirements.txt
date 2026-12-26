@@ -1,6 +1,9 @@
 Django>=6.1,<6.2
 djangorestframework>=3.18,<3.19
 django-allauth>=65.23,<66
+# Required by django-allauth to verify Google ID tokens. The "crypto" extra
+# installs cryptography, which PyJWT needs for RS256 (RSA) signatures.
+PyJWT[crypto]>=2.0,<3
 python-dotenv>=1.1,<2
 requests>=2.32,<3
 psycopg[binary]>=3.2,<4
